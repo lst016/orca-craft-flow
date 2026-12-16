@@ -1,8 +1,8 @@
-# Craft Flow · Windows x64 预览版 0.4.2
+# Craft Flow · Windows x64 预览版 0.4.3
 
 在 Antigravity 里用自己的 Google Flow 账号查价、确认生成，并尝试把原图或视频带回工程。这个流程不需要 Chrome 扩展或 API Key。英文说明见下方。
 
-本预览版尚未在 Windows 真机上完成登录、扣点与作品回传验收。请先用已有项目核对邮箱、余额和报价，不必花积分。包内两个 Windows 程序尚未签名。如果 Windows 或单位策略阻止运行，请停止使用并反馈提示，不要关闭安全保护。
+已在 Windows 11 和 Chrome 158 上用已登录的项目验证了连接、账号和余额读取、模式切换及图片和视频查价。首次登录、实际扣点与自动取回仍待验证。请先用已有项目核对邮箱、余额和报价，不必花积分。包内两个 Windows 程序尚未签名。如果 Windows 或单位策略阻止运行，请停止使用并反馈提示，不要关闭安全保护。
 
 ## 安装一次
 
@@ -29,6 +29,8 @@
 
 ## 先查价，不花积分
 
+**新版 Chats 界面（测试中）**　请展开左侧栏，停在 **All media**。查价时插件会尝试在空白聊天框打开 `/` 菜单。若提示手动选择，请在官网空白框键入 `/`，用鼠标选 `/image` 或 `/video`。看到 **Describe the image** 或 **Describe the video** 后回插件查价。无需发送聊天消息。新版目前只匹配英文控件。
+
 1. 在面板里核对邮箱、项目名和剩余积分。若提示「未显示余额」，点「检查连接」或在官网查看。选「生图」或「生视频」，输入描述，例如「一只纸船在晨光中的湖面漂过」。
 2. 点「查看所需积分」。查价会在官网选择模型和单份输出，不提交生成。只想测试连接，到这里即可停下。
 3. 要生成时，核对官网账号、价格和参数，在两分钟内点一次「确认生成」。Google Flow 按该账号结算积分。自动拆层、Omni API 等另用所配置服务的额度，单独计费。只使用 Google Flow 面板可跳过 API 设置。
@@ -50,7 +52,7 @@
 
 ## English · Windows x64 preview
 
-This preview still needs real Windows checks for sign-in, credit spending and original downloads. Both Windows helper programs are unsigned. If Windows or your organization blocks them, stop and report the message. Keep security settings enabled.
+On Windows 11 with Chrome 158, we checked a signed-in project, account and balance display, mode switching and both image and video quotes. First sign-in, spending and automatic downloads still need testing. Both Windows helper programs are unsigned. If Windows or your organization blocks them, stop and report the message. Keep security settings enabled.
 
 Use [Antigravity App 2.34.0 or later](https://antigravity.google/docs/mcp-apps/) and regular Google Chrome with standard user privileges. You need a personal Google account with [access to Flow](https://support.google.com/flow/answer/16353333?hl=en). No Chrome extension or API key is required for this workflow.
 
@@ -64,6 +66,8 @@ Use [Antigravity App 2.34.0 or later](https://antigravity.google/docs/mcp-apps/)
 5. Check your email, project and balance. For an unknown balance, use Check connection or check Flow directly. Enter a prompt and choose Check credits. This selects the model and one output. Stop here to test without spending credits.
 6. To generate, verify the account, cost and settings, then choose Confirm generation once within two minutes. Google Flow charges the selected account. Optional services such as automatic layer extraction and Omni API are billed separately.
 7. Leave the panel open. Craft Flow defaults to Windows Downloads. If Chrome saves elsewhere, select **Choose folder** and pick that local folder. **Reset to default** clears the preference without changing Chrome. Craft Flow tries to import images as layers and videos as timeline clips. Video import requires working Windows media components or FFmpeg and FFprobe.
+
+**Chats layout (experimental)** — Keep the sidebar expanded on **All media**. When checking a price, Craft Flow tries to open the slash menu in an empty chat. If prompted, type `/` and click `/image` or `/video`. When you see **Describe the image** or **Describe the video**, return to Craft Flow and check the price again. Do not send a chat. The new layout currently requires English controls.
 
 ### Recover a delayed result
 

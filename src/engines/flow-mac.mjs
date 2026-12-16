@@ -23,6 +23,8 @@ const errors = {
   CONTROL:"官网的控件不可用。请检查该项目，未自动重试。",
   MODEL:"当前账号未显示指定模型。请使用其他创作方式。",
   DRAFT:"项目中已有草稿、参考素材或已启用 Flow Agent。请在官网处理后再查价。",
+  DIRECT_IMAGE:"请在 Flow 空白输入框键入 /，点选 /image，看到 Describe the image 后回到插件查价。无需发送。",
+  DIRECT_VIDEO:"请在 Flow 空白输入框键入 /，点选 /video，看到 Describe the video 后回到插件查价。无需发送。",
   INPUT:"未能核实提示词或报价。请检查官网草稿，未点击生成。",
   COST:"未能核实单份价格或设置，未提交。",
   ITEM:"无法唯一识别本次作品。请在官网查看结果并拖入原件，不要重复生成。",
@@ -41,7 +43,7 @@ const errors = {
 };
 function fail(code) {
   throw Object.assign(new Error(errors[code]||errors.PAGE),{macCode:code},
-    code==="REVIEW" ? {code:"FLOW_REVIEW"} : {});
+    ["REVIEW","DIRECT_IMAGE","DIRECT_VIDEO"].includes(code) ? {code:"FLOW_"+code} : {});
 }
 // Both desktop drivers use the same confirmation, recovery and error contract.
 export {fail as failFlow};

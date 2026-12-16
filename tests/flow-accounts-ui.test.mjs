@@ -101,6 +101,8 @@ function fixture(modules) {
         tracking:true,linkId,mode:"image",stage:"queued",expires:q.expires
       };
       if (q.recovery) return unexpected("Action during recovery: "+action);
+      if (action==="quote" && q.manualCommand && args.prompt===q.draft)
+        throw new Error("[FLOW_DIRECT_"+args.mode.toUpperCase()+"] Choose a command");
       if (action==="quote" && !q.unverified && args.prompt===q.draft) return {
         ...connected(),credits:args.mode==="video"?8:0,details:"16:9",quoteId:"approval-"+q.active
       };

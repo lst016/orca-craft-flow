@@ -1,6 +1,6 @@
 # Windows x64 预览版验收 · Windows x64 preview verification
 
-本清单供测试人员使用。首次安装请按照 [快速上手](./WINDOWS_QUICKSTART.md) 复制插件文件夹。两个 Windows 组件尚未签名，真实登录、扣点和作品回传仍待 Windows 真机验证。若 Windows 或单位策略阻止运行，请记录提示并停止，保持安全保护开启。
+本清单供测试人员使用。首次安装请按照 [快速上手](./WINDOWS_QUICKSTART.md) 复制插件文件夹。两个 Windows 组件尚未签名。已在 Windows 11 和 Chrome 158 上用已登录的项目验证了连接、账号和余额读取、模式切换及图片和视频查价。首次登录、实际扣点与自动取回仍待验证。若 Windows 或单位策略阻止运行，请记录提示并停止，保持安全保护开启。
 
 ## 不花积分的检查
 
@@ -12,7 +12,7 @@
 
 ### 复测 Chrome 158 和 159 的项目识别
 
-请用插件文件夹里**同一版本**的 `verify-windows.ps1` 和 `dist/windows/flow-ui.exe`。如果首页停在 Quick Flows，选「项目」(Projects)。先打开已有图片或视频的项目，即使素材按「今天」等日期分组，也应显示正确的项目名。下方 `-Flow` 检查应显示 `Heading 1`，允许出现额外的分组标题。确认网页上 Flow Agent 已关闭、输入框为空，再在插件内查价，看到报价就停。若失败，请只提供版本、失败步骤和脱敏后的诊断结果。
+请用插件文件夹里**同一版本**的 `verify-windows.ps1` 和 `dist/windows/flow-ui.exe`。如果首页停在 Quick Flows，选「项目」(Projects)。先打开已有图片或视频的项目，即使素材按「今天」等日期分组，也应显示正确的项目名。旧版应显示 `Heading 1`，允许出现日期标题。请先关闭 Flow Agent。新版英文界面请停在 **All media**，保持侧栏展开。自检应显示 `DocumentTitle 1`、`MediaHeading 1` 和 `ChatsLink 1`。此时 `Heading 0` 是正常的。空白聊天区会显示 `ChatBox 1` 和 `Prompt 0`，图片或视频直接模式会显示 `DirectBox 1` 和 `Prompt 1`。在插件内分别查价，看到报价就停。如果提示手动选择模式，请在官网空输入框键入 `/`，点选 `/image` 或 `/video`，不要按回车。返回插件重新查价。若失败，请只提供版本、失败步骤和脱敏后的诊断结果。
 
 ## 可选诊断
 
@@ -42,9 +42,9 @@
 
 ## English
 
-For Chrome 158 and 159, use the script and helper from the same ZIP. Switch from Quick Flows to Projects and open a project containing date groups. The `-Flow` check should show `Heading 1` even with other headings. With Flow Agent off and the web prompt empty, check credits in the panel and stop at the quote. Do not share email addresses, project URLs or credentials.
+For Chrome 158 and 159, use the script and helper from the same ZIP. Switch from Quick Flows to Projects and open a project containing date groups. In the classic layout expect `Heading 1` and turn Flow Agent off. In the English Chats layout, open **All media** with the sidebar expanded. Expect `DocumentTitle 1`, `MediaHeading 1` and `ChatsLink 1`. The old counters may show `Heading 0` and `Prompt 0` in chat. Direct mode should show `DirectBox 1` and `Prompt 1`. Check both prices in the panel. If prompted, type `/` in the empty web composer and click `/image` or `/video` without sending. Return to the panel and stop at the quote. Do not share email addresses, project URLs or credentials.
 
-This optional test plan follows the [Windows quick start](./WINDOWS_QUICKSTART.md). Both Windows helpers are unsigned. Windows device verification is pending.
+This optional test plan follows the [Windows quick start](./WINDOWS_QUICKSTART.md). Both Windows helpers are unsigned. On Windows 11 with Chrome 158, we checked a signed-in project, account and balance display, mode switching and both image and video quotes. First sign-in, spending and automatic downloads still need testing.
 
 - Check plugin discovery and panel startup with Antigravity App 2.34.0 or later and regular Chrome under a standard Windows x64 account. On first sign-in, complete verification yourself and check that signing in alone creates no project. Use an existing project if possible. Only the account owner should confirm creation of a new one. Compare the account, balance and project with Flow. Missing credits must stay unknown.
 - Check both image and video prices without confirming. Verify no submission. If two accounts are available, switch between projects in separate windows. Verify the old quote is gone. Record manual file import separately from automatic retrieval.

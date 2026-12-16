@@ -683,7 +683,12 @@ export function flowStudioPanel(host: FlowHost) {
         failure = t("连接已中断。继续上次项目后可重新查价，提示词已保留。","Connection lost. Reopen the project to check credits. Your prompt is still here.");
         return;
       }
-      const message = error.message?.replace(/^\[FLOW_[A-Z_]+\]\s*/, "") || t("无法连接 Google Flow。", "Could not reach Google Flow.");
+      const code = error.structuredContent?.errorCode || error.message?.match(/^\[(FLOW_[A-Z_]+)\]/)?.[1];
+      const command = code === "FLOW_DIRECT_IMAGE" ? "/image" : code === "FLOW_DIRECT_VIDEO" ? "/video" : "";
+      const message = action === "quote" && command ? t(
+        "请在 Chrome 原项目的空白聊天框输入 /，点选 " + command + "。不用发送消息，回这里再点「查看所需积分」。",
+        "In the same Chrome project, type / in the empty chat and choose " + command + ". Leave it unsent, then return here and select Check credits."
+      ) : error.message?.replace(/^\[FLOW_[A-Z_]+\]\s*/, "") || t("无法连接 Google Flow。", "Could not reach Google Flow.");
       if (action === "quote" && connection.account) {
         await request("status");
         if (version === nonce + 1 && host.visible() && projectId === host.project() && !recovering) showFailure(message);

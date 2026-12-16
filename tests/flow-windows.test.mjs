@@ -28,13 +28,30 @@ function fixture(t) {
       if(s.welcome)add("welcome","Button","Get started");
       return nodes;
     }
-    add("heading","Text",s.title,{heading:true,aria:"heading",headingLevel:s.level});
+    if(s.chats){
+      add("all","Hyperlink","All media");
+      add("chats","Hyperlink","Chats");
+      add("heading","Text","All media",{heading:true,headingLevel:2});
+      add("yesterday","Text","Yesterday",{heading:true,headingLevel:2});
+    }else add("heading","Text",s.title,{heading:true,aria:"heading",headingLevel:s.level});
     for(const [i,level] of (s.moreHeadings||[]).entries())
       add("date"+i,"Text",i?"Yesterday":"Today",{heading:true,headingLevel:level});
     add("owner","Button",s.zh?"账号详情":"Account details");
-    add("input","Edit","What do you want to create?",{aria:"textbox",value:s.value});
-    add("agent",s.agentRole||"CheckBox","Flow Agent",{selected:s.agent});
-    add("settings","Button","Settings trigger");
+    if(s.chats && !s.direct){
+      add("chat","Edit","Describe your goal, @ to add media, / for direct prompting",{empty:!s.value,slash:s.value==="/"});
+      add("agentMenu","Button","Agent settings, Standard");
+      if(s.value==="/" && !s.noPicker){
+        add("picker","List","Commands",{aria:"listbox"});
+        add("cmd-image","ListItem","/image Generate an image directly",{parent:"picker",aria:"option"});
+        add("cmd-video","ListItem","/video Generate a video directly",{parent:"picker",aria:"option"});
+        add("cmd-animate","ListItem","/animate Animate from start & end frames",{parent:"picker",aria:"option"});
+      }
+    }else{
+      add("input","Edit",s.chats?"Describe the "+s.direct:"What do you want to create?",{aria:"textbox",value:s.value});
+      if(s.chats)add("remove","Button","Remove command");
+      else add("agent",s.agentRole||"CheckBox","Flow Agent",{selected:s.agent});
+      add("settings","Button","Settings trigger");
+    }
     add("submit","Button","Start generation",{enabled:!!s.value});
     // Similar-looking unrelated text in the canvas must never count as the owner.
     add("other-email","Text","other@example.invalid");
@@ -58,8 +75,10 @@ function fixture(t) {
       add("close","Button",s.zh?"关闭账号面板":"Close account panel",{parent});
     }
     if(s.settings){
-      add("image","RadioButton","Image",{selected:s.mode==="image"});
-      add("video","RadioButton","Video",{selected:s.mode==="video"});
+      if(!s.chats){
+        add("image","RadioButton","Image",{selected:s.mode==="image"});
+        add("video","RadioButton","Video",{selected:s.mode==="video"});
+      }
       add("family","ComboBox","Select model family");
       add("one","RadioButton","×1",{selected:s.quantity===1});
       add("two","RadioButton","×2",{selected:s.quantity===2});
@@ -80,7 +99,7 @@ function fixture(t) {
       add("upscale","MenuItem","4K Upscale");
       if(!s.noOriginal)add("original","MenuItem","Original size");
     }
-    return nodes;
+    return s.mutate?.(nodes) ?? nodes;
   };
   async function call(cmd,...args) {
     if(cmd==="support")return {mac:"ready",downloads:"C:\\Users\\Example\\Downloads"};
@@ -92,12 +111,16 @@ function fixture(t) {
     assert.ok(["snapshot","action"].includes(cmd),"Unexpected UIA request: "+cmd);
     const [pid,w,doc,url,id,verb,text=""]=args;
     assert.deepEqual([Number(pid),w,doc,url],[win.pid,win.window,win.doc,win.url]);
-    if(cmd==="snapshot")return {nodes:snapshot()};
+    if(cmd==="snapshot")return {nodes:snapshot(),documentTitle:s.caption??"Google Flow - "+s.title};
     actions.push(id);
-    assert.equal(verb,id==="input"?"set":id.startsWith("tile")?"menu":"press");
+    assert.equal(verb,id==="chat"?(s.value==="/"?"resetCommands":"commands"):id==="remove"?"removeCommand":
+      id.startsWith("cmd-")?"chooseCommand":id==="input"?"set":id.startsWith("tile")?"menu":"press");
     assert.ok(snapshot().some(node=>node.id===id && node.enabled),"Unavailable control: "+id);
     if(verb!=="set")assert.equal(text,"");
     switch(id) {
+      case "chat":s.value=verb==="commands"?"/":"";break;
+      case "cmd-image":case "cmd-video":s.direct=s.mode=id.slice(4);s.value="";break;
+      case "remove":s.direct=null;break;
       case "new":break;
       case "owner":s.owner=true;break;
       case "close":s.owner=false;break;
@@ -135,6 +158,115 @@ function fixture(t) {
   };
   return {run,connect,prepare,s,actions,opened,win};
 }
+
+test("Chats connects and follows using the verified document and media sidebar, without touching the composer",async t=>{
+  const {s,win,run,actions}=fixture(t);
+  s.chats=true;
+  s.items=[{title:"Blue boat",mode:"image"},{title:"Yellow boat",mode:"video"}];
+  for(const op of ["connect","follow","find"]){
+    const {ref,items}=await run({op,target:win,url:win.url});
+    assert.equal(ref.title,s.title);
+    assert.equal(ref.layout,"chats");
+    assert.deepEqual(items,s.items);
+    assert.deepEqual((await run({op:"status",ref})).items,s.items);
+    s.title="Renamed";
+    await assert.rejects(run({op:"status",ref}),{macCode:"CHANGED"});
+    s.title="Paper boats";
+  }
+  assert.deepEqual(actions,[]);
+});
+
+test("Chats rejects untrusted titles, unrelated pages, duplicate editors and mixed versions",async t=>{
+  const {s,connect,actions}=fixture(t);
+  s.chats=true;
+  for(const caption of ["","Yesterday","Google Flow - ","Google Flow - "+"x".repeat(161)]){
+    s.caption=caption;
+    await assert.rejects(connect(),{macCode:"PAGE"});
+  }
+  delete s.caption;
+  for(const id of ["chats","heading","all","chat"]){
+    s.mutate=nodes=>nodes.filter(n=>n.id!==id);
+    await assert.rejects(connect(),{macCode:"PAGE"});
+  }
+  for(const node of [{role:"Edit",name:"Describe the video"},{role:"Text",name:"Other",heading:true,headingLevel:1},
+    {role:"Edit",name:"What do you want to create?"}]){
+    s.mutate=nodes=>nodes.concat({id:"duplicate",...node});
+    await assert.rejects(connect(),{macCode:"PAGE"});
+  }
+  assert.deepEqual(actions,[]);
+});
+
+test("Chats selects a direct command only on quote and checks the mode again on submit",async t=>{
+  const {s,actions,run,prepare}=fixture(t);
+  s.chats=true;
+  const approved=await prepare();
+  assert.equal(approved.expected.direct,"image");
+  assert.equal(approved.expected.credits,0);
+  assert.deepEqual(actions.slice(0,4),["owner","close","chat","cmd-image"]);
+  assert.equal(s.value,"");
+  assert.ok(!actions.includes("input") && !actions.includes("submit"));
+  assert.ok((await run(approved)).submitted);
+  assert.equal(actions.filter(a=>a==="submit").length,1);
+  assert.equal(actions.filter(a=>a==="cmd-image").length,1);
+  assert.deepEqual(actions.slice(-2),["input","submit"]);
+});
+
+test("Chats switches empty image mode to direct video and reports x1, time, size and live cost",async t=>{
+  const {s,run,connect,actions}=fixture(t);
+  Object.assign(s,{chats:true,direct:"image",price:8});
+  const ref=await connect();
+  const quote=await run({op:"quote",mode:"video",expectedEmail:email,ref});
+  assert.equal(quote.direct,"video");
+  assert.equal(quote.credits,8);
+  assert.match(quote.details,/Omni 1\.2 Flash.*720p.*8 Sec/);
+  assert.deepEqual(actions.slice(2,5),["remove","chat","cmd-video"]);
+  assert.ok(!actions.includes("submit") && !actions.includes("input"));
+});
+
+test("Chats preserves drafts, never sends to chat, and offers manual mode if no command menu appeared",async t=>{
+  const {s,prepare,run,actions}=fixture(t);
+  Object.assign(s,{chats:true,value:"my draft"});
+  await assert.rejects(prepare(),{macCode:"DRAFT"});
+  s.direct="video";
+  await assert.rejects(prepare(),{macCode:"DRAFT"});
+  assert.ok(!actions.includes("chat") && !actions.includes("remove"));
+  Object.assign(s,{direct:null,noPicker:true,value:""});
+  await assert.rejects(prepare(),{macCode:"DIRECT_IMAGE"});
+  assert.equal(s.value,"");
+  s.direct="image";
+  const approved=await prepare();
+  s.direct=null;
+  await assert.rejects(run(approved),{macCode:"CHANGED"});
+  assert.ok(!actions.includes("submit") && !actions.includes("input"));
+});
+
+test("Chats handles a highlighted command without activation and leaves any new draft alone",async t=>{
+  for(const value of ["/","new draft"]){
+    const {s,prepare,actions}=fixture(t);
+    s.chats=true;
+    s.onAction=id=>{if(id==="cmd-image"){s.value=value;s.direct=null;}};
+    await assert.rejects(prepare(),{macCode:value==="/"?"DIRECT_IMAGE":"DRAFT"});
+    assert.deepEqual(actions,["owner","close","chat","cmd-image",...(value==="/"?["chat"]:[])]);
+    assert.equal(s.value,value==="/"?"":value);
+  }
+});
+
+test("Chats will not press Start if the site leaves direct mode after typing",async t=>{
+  const {s,prepare,run,actions}=fixture(t);
+  s.chats=true;
+  const approved=await prepare();
+  s.onAction=id=>{if(id==="input")s.direct=null;};
+  await assert.rejects(run(approved),{macCode:"CHANGED"});
+  assert.ok(!actions.includes("submit"));
+});
+
+test("Chats does not type a slash if the UIA provider cannot report whether the chat is empty",async t=>{
+  const {s,prepare,actions}=fixture(t);
+  s.chats=true;
+  s.mutate=nodes=>nodes.map(n=>n.id==="chat"?{...n,empty:undefined,slash:undefined}:n);
+  await assert.rejects(prepare(),{macCode:"DIRECT_IMAGE",code:"FLOW_DIRECT_IMAGE"});
+  assert.deepEqual(actions,["owner","close"]);
+});
 
 test("Windows project title uses the unique H1, ignoring date groups but rejecting ambiguous headings",async t=>{
   const {s,connect,run,actions}=fixture(t);

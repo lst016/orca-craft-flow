@@ -28515,7 +28515,16 @@ async function rasterizeSvgToPng(svgPath, outPngPath, width = 1280, height = 768
       { timeout: 3e4, maxBuffer: 4 * 1024 * 1024, signal: signal || void 0 }
     );
     const closed = new Promise((resolve) => capture.child.once("close", resolve));
-    await capture.finally(() => closed);
+    try {
+      await capture.finally(() => closed);
+    } catch (error2) {
+      signal?.throwIfAborted();
+      const stderr = String(error2.stderr || "");
+      const teardown = stderr.indexOf("Teardown watchdog expired");
+      if (error2.code !== 2 || error2.killed || error2.signal || teardown < 0 || !import_node_fs7.default.existsSync(tmpPng)) throw error2;
+      const bytes = import_node_fs7.default.readFileSync(tmpPng);
+      if (!stderr.slice(0, teardown).split(/\r?\n/).includes(`${bytes.length} bytes written to file ${tmpPng}`) || !hasValidPngChunks(bytes, true)) throw error2;
+    }
     signal?.throwIfAborted();
     const size = readImageDimensions(tmpPng);
     if (size.width !== w || size.height !== h) {
@@ -33426,6 +33435,11 @@ function execute(q) {
   if(!normal.length && q.op==="follow" && q.target)stop("WINDOW");
   const pid=Number(unique(normal,"CONNECT").processIdentifier);
   const app=$.AXUIElementCreateApplication(pid);
+  // Trusted clients can still see just the browser frame until Chrome
+  // publishes its web accessibility tree. Either hint may be unsupported.
+  for(const attribute of ["AXEnhancedUserInterface","AXManualAccessibility"]){
+    try { $.AXUIElementSetAttributeValue(app,$(attribute),$.kCFBooleanTrue); } catch {}
+  }
   const windows=list(app,"AXWindows");
   function hostWindow(active){
     const hosts=$.NSRunningApplication.runningApplicationsWithBundleIdentifier("com.google.antigravity");
@@ -33462,8 +33476,11 @@ function execute(q) {
       delay(.15);
       const current=list(app,"AXWindows");
       const added=current.filter(w=>!windows.some(old=>key(old)===key(w)));
-      if(added.length===1 && key(current[0])===key(added[0]) &&
-        /^(?:New Tab|新标签页|新分頁)\s*[-–]\s*Google Chrome$/.test(val(added[0],"AXTitle")||"")){
+      if(added.length!==1 || key(current[0])!==key(added[0]))continue;
+      // With multiple profiles Chrome appends the profile name to the title.
+      const title=val(added[0],"AXTitle")||"";
+      if(/^(?:New Tab|新标签页|新分頁)\s*[-–]\s*Google Chrome(?:\s*[-–]\s*\S[^\r\n]*)?$/.test(title) &&
+         !/Incognito|无痕|無痕/i.test(title)){
         const target={pid:pid,window:key(added[0]),source:source && source.id};
         return {target:target};
       }
@@ -33504,6 +33521,15 @@ function execute(q) {
       for(const c of list(e,"AXChildren"))visit(c,depth+1);
     }
     visit(w,0);
+    if(!docs.length){
+      delay(.25);
+      if(q.op==="connect" || q.op==="useWindow"){
+        const front=list(app,"AXWindows")[0];
+        if(!front || key(front)!==key(w) || val(w,"AXMinimized"))stop("CHANGED");
+      }
+      count=0;
+      visit(w,0);
+    }
     if(!docs.length && q.op==="wait")stop("PAGE");
     return unique(docs,ref?"CHANGED":"CONNECT");
   }
@@ -33608,6 +33634,10 @@ function execute(q) {
     press(buttons[0]);
     return {created:true};
   }
+  const chatPrompt=/^Describe your goal, @ to add media, \/ for direct prompting$/;
+  const directPrompt=/^Describe the (image|video)$/;
+  const agentMenu=/^Agent settings, (Standard|Deep thinking)$/;
+  let boundTitle=ref && ref.title, layout=ref && ref.layout;
   function snapshot(){
     guard();
     const nodes=[],items=[],radio=[],text=[],pending=[],panels=[];
@@ -33657,10 +33687,29 @@ function execute(q) {
        !find("AXButton",/^(Start generation|开始生成)$/i).length)return {welcome:true};
     const headings=find("AXHeading",/.*/);
     const primary=headings.filter(n=>Number(val(n.e,"AXValue"))===1);
-    const title=unique(primary.length ? primary : headings,"PAGE").name;
+    const chats=find("AXLink",/^Chats$/);
+    const chat=find("AXTextArea",chatPrompt), direct=find("AXTextArea",directPrompt);
+    const modern=!!(chats.length || chat.length || direct.length);
+    let title,kind="classic";
+    if(modern){
+      const caption=/^Google Flow - (.{1,160})$/.exec(val(doc,"AXTitle")||"");
+      if(!caption || primary.length || chats.length!==1 || find("AXLink",/^All media$/).length!==1 ||
+         headings.filter(n=>n.name==="All media" && Number(val(n.e,"AXValue"))===2).length!==1 ||
+         chat.length+direct.length!==1 || find("AXTextArea",prompt).length)stop("PAGE");
+      title=caption[1].trim();
+      kind=chat.length?"chat":directPrompt.exec(direct[0].name)[1];
+    }else{
+      const heading=unique(primary.length ? primary : headings,"PAGE");
+      const level=Number(val(heading.e,"AXValue"));
+      if(level && level!==1)stop("PAGE");
+      title=heading.name;
+    }
     if(!/^.{1,160}$/.test(title))stop("PAGE");
-    if(ref && (q.op!=="account" || ref.title!==undefined) && title!==ref.title)stop("CHANGED");
-    return {get:get,find:find,title:title,items:items,radio:radio,text:text,pending:pending,panels:panels};
+    const current=modern?"chats":"classic";
+    if((layout && layout!==current) || (boundTitle!==undefined && boundTitle!==null && boundTitle!==title))stop("CHANGED");
+    layout=binding.layout=current;
+    boundTitle=title;
+    return {get:get,find:find,title:title,kind:kind,items:items,radio:radio,text:text,pending:pending,panels:panels};
   }
   const trigger=/^(Settings trigger|生成设置|设置触发器)$/i;
   const start=/^(Start generation|开始生成)$/i;
@@ -33668,11 +33717,32 @@ function execute(q) {
   const mode=q.mode==="video"?/^(Video|视频)$/i:/^(Image|图片|图像)$/i;
   const one=/^[×x]\s*1$/i;
   const selected=(s,re)=>s.radio.filter(x=>re.test(x)).length===1;
+  function buttons(s,re){return s.find("AXButton",re).concat(s.find("AXPopUpButton",re));}
+  function actionButton(s,re){return unique(buttons(s,re),"CONTROL").e;}
+  function safeMode(s){
+    if(s.kind==="classic")return val(s.get("AXCheckBox",/^Flow (?:Agent|智能体)$/i),"AXValue")===0;
+    return s.kind===q.mode && !buttons(s,agentMenu).length && buttons(s,/^Remove command$/).length===1;
+  }
   function editor(s,empty) {
-    const input=s.get("AXTextArea",prompt), submit=s.get("AXButton",start);
-    s.get("AXButton",trigger);
-    if(empty && (val(submit,"AXEnabled")!==false || clean(val(input,"AXValue")) ||
-       val(s.get("AXCheckBox",/^Flow (?:Agent|智能体)$/i),"AXValue")!==0))stop("DRAFT");
+    const input=s.get("AXTextArea",s.kind==="classic"?prompt:s.kind==="chat"?chatPrompt:directPrompt);
+    const submit=s.get("AXButton",start);
+    if(s.kind==="chat"){
+      actionButton(s,agentMenu);
+      if(buttons(s,trigger).length || buttons(s,/^Remove command$/).length)stop("CONTROL");
+    }else{
+      actionButton(s,trigger);
+      if(s.kind!=="classic" && (buttons(s,agentMenu).length || buttons(s,/^Remove command$/).length!==1))stop("CONTROL");
+    }
+    if(empty){
+      const value=val(input,"AXValue");
+      if(val(submit,"AXEnabled")!==false || clean(value) ||
+         buttons(s,/^Clear prompt$/).length)stop("DRAFT");
+      if(s.kind!=="classic" && s.kind!==q.mode){
+        if(q.op!=="quote")stop("CHANGED");
+        stop(q.mode==="video"?"DIRECT_VIDEO":"DIRECT_IMAGE");
+      }
+      if(typeof value!=="string" || (s.kind==="classic" && !safeMode(s)))stop("DRAFT");
+    }
     return {input:input,submit:submit};
   }
   function media(s) {return s.items.map(i=>({title:i.title,mode:i.mode}));}
@@ -33847,37 +33917,45 @@ function execute(q) {
   editor(first,true);
   if(first.find("AXMenuItem",/.*/).length || first.find("AXRadioButton",one).length)stop("MENU");
   const model=q.mode==="video" ? "Omni 1.2 Flash":"Nano Banana 3";
+  const direct=layout==="chats";
+  if(q.op==="submit" && (direct ? !q.expected || q.expected.direct!==q.mode : q.expected && q.expected.direct))stop("CHANGED");
+  const modeSelected=s=>direct ? safeMode(s) : selected(s,mode);
   function price(s) {
-    if(!selected(s,mode)||!selected(s,one)||s.find("AXMenuItem",/.*/).length)stop("COST");
+    if(!modeSelected(s)||!selected(s,one)||s.find("AXMenuItem",/.*/).length ||
+       s.radio.some(v=>/^[×x]\s*\d+$/i.test(v) && !one.test(v)) ||
+       (direct && s.find("AXRadioButton",/^(Image|Video|图片|图像|视频)$/i).length))stop("COST");
     const link=unique(s.find("AXLink",/^\d+(?:,\d{3})*\s*(?:AI\s*)?(credits?|积分|点数)$/i),"COST");
     const credits=Number(link.name.replace(/[^\d]/g,""));
     const settings=s.radio.filter(v=>!one.test(v)&&!mode.test(v));
-    const aspect=s.find("AXPopUpButton",/^(Aspect ratio|宽高比|画幅)[：:]/i);
+    const aspect=buttons(s,/^(Aspect ratio|宽高比|画幅)[：:]/i);
     if(aspect.length)settings.push(unique(aspect).name.split(/[：:]\s*/).slice(1).join(":"));
-    if(!settings.some(v=>/^\d+:\d+$/.test(v)))stop("COST");
+    if(settings.filter(v=>/^\d+:\d+$/.test(v)).length!==1)stop("COST");
     if(q.mode==="video"){
       const length=unique(s.text.filter(t=>/^\d+\s*(?:Sec|秒)$/i.test(t)),"COST");
-      if(!settings.some(v=>/^\d{3,4}p\b/i.test(v)))stop("COST");
+      if(settings.filter(v=>/^\d{3,4}p\b/i.test(v)).length!==1)stop("COST");
       settings.push(length);
     }
     const details=[model].concat(settings.map(x=>x.replace(/^(\d{3,4}p)\s+.*$/,"$1"))).join(" · ");
-    return {credits:credits,details:details,settings:settings};
+    const result={credits:credits,details:details,settings:settings};
+    if(direct)result.direct=s.kind;
+    return result;
   }
   let quote;
-  press(first.get("AXButton",trigger));
+  press(actionButton(first,trigger));
   try {
-    let s=waitForControl(v=>v.find("AXRadioButton",mode).length,.42);
-    if(!selected(s,mode)){
-      if(q.op==="submit")stop("CHANGED");
+    let s=waitForControl(v=>v.find("AXRadioButton",direct?one:mode).length,.42);
+    if(!modeSelected(s)){
+      if(direct || q.op==="submit")stop("CHANGED");
       press(s.get("AXRadioButton",mode));s=waitForControl(v=>selected(v,mode),.6);
     }
-    if(!selected(s,mode))stop("COST");
+    if(!modeSelected(s))stop("COST");
     // Chrome exposes the picker with a generic title. Pick the advertised
     // family explicitly, including during the final pre-submit check.
-    press(s.get("AXPopUpButton",/^(Select model family|选择模型系列|选择模型)$/i));
+    press(actionButton(s,/^(Select model family|选择模型系列|选择模型)$/i));
     const models=v=>v.find("AXMenuItem",/./).filter(x=>x.name.replace(/^🍌\s*/,"")===model);
     const family=unique(models(waitForControl(v=>models(v).length,.4)),"MODEL");
-    press(family.e);s=waitForControl(v=>!v.find("AXMenuItem",/.*/).length && selected(v,mode),.6);
+    press(family.e);s=waitForControl(v=>!v.find("AXMenuItem",/.*/).length && modeSelected(v),.6);
+    if(!modeSelected(s) || s.find("AXMenuItem",/.*/).length)stop("COST");
     if(!selected(s,one)){
       if(q.op==="submit")stop("CHANGED");
       press(s.get("AXRadioButton",one));s=waitForControl(v=>selected(v,one),.5);
@@ -33887,7 +33965,7 @@ function execute(q) {
     if(JSON.stringify(price(snapshot()))!==JSON.stringify(quote))stop("COST");
   } finally {
     const current=snapshot();
-    if(current.find("AXRadioButton",one).length)press(current.get("AXButton",trigger));
+    if(current.find("AXRadioButton",one).length)press(actionButton(current,trigger));
   }
   if(q.op==="quote")return verified?Object.assign({account:verified.account},quote):quote;
   if(!q.prompt||!q.expected||JSON.stringify(quote)!==JSON.stringify(q.expected)||
@@ -33901,7 +33979,7 @@ function execute(q) {
   delay(.55);
   const after=snapshot(), ready=editor(after,false);
   if(key(ready.input)!==key(input)||clean(val(ready.input,"AXValue"))!==q.prompt||
-     val(after.get("AXCheckBox",/^Flow (?:Agent|智能体)$/i),"AXValue")!==0||
+     !safeMode(after)||
      val(ready.submit,"AXEnabled")!==true || JSON.stringify(media(before))!==JSON.stringify(media(after))||
      !(q.expires>Date.now()))stop("INPUT");
   guard();
@@ -34446,6 +34524,8 @@ var errors2 = {
   CONTROL: "\u5B98\u7F51\u7684\u63A7\u4EF6\u4E0D\u53EF\u7528\u3002\u8BF7\u68C0\u67E5\u8BE5\u9879\u76EE\uFF0C\u672A\u81EA\u52A8\u91CD\u8BD5\u3002",
   MODEL: "\u5F53\u524D\u8D26\u53F7\u672A\u663E\u793A\u6307\u5B9A\u6A21\u578B\u3002\u8BF7\u4F7F\u7528\u5176\u4ED6\u521B\u4F5C\u65B9\u5F0F\u3002",
   DRAFT: "\u9879\u76EE\u4E2D\u5DF2\u6709\u8349\u7A3F\u3001\u53C2\u8003\u7D20\u6750\u6216\u5DF2\u542F\u7528 Flow Agent\u3002\u8BF7\u5728\u5B98\u7F51\u5904\u7406\u540E\u518D\u67E5\u4EF7\u3002",
+  DIRECT_IMAGE: "\u8BF7\u5728 Flow \u7A7A\u767D\u8F93\u5165\u6846\u952E\u5165 /\uFF0C\u70B9\u9009 /image\uFF0C\u770B\u5230 Describe the image \u540E\u56DE\u5230\u63D2\u4EF6\u67E5\u4EF7\u3002\u65E0\u9700\u53D1\u9001\u3002",
+  DIRECT_VIDEO: "\u8BF7\u5728 Flow \u7A7A\u767D\u8F93\u5165\u6846\u952E\u5165 /\uFF0C\u70B9\u9009 /video\uFF0C\u770B\u5230 Describe the video \u540E\u56DE\u5230\u63D2\u4EF6\u67E5\u4EF7\u3002\u65E0\u9700\u53D1\u9001\u3002",
   INPUT: "\u672A\u80FD\u6838\u5B9E\u63D0\u793A\u8BCD\u6216\u62A5\u4EF7\u3002\u8BF7\u68C0\u67E5\u5B98\u7F51\u8349\u7A3F\uFF0C\u672A\u70B9\u51FB\u751F\u6210\u3002",
   COST: "\u672A\u80FD\u6838\u5B9E\u5355\u4EFD\u4EF7\u683C\u6216\u8BBE\u7F6E\uFF0C\u672A\u63D0\u4EA4\u3002",
   ITEM: "\u65E0\u6CD5\u552F\u4E00\u8BC6\u522B\u672C\u6B21\u4F5C\u54C1\u3002\u8BF7\u5728\u5B98\u7F51\u67E5\u770B\u7ED3\u679C\u5E76\u62D6\u5165\u539F\u4EF6\uFF0C\u4E0D\u8981\u91CD\u590D\u751F\u6210\u3002",
@@ -34466,7 +34546,7 @@ function fail2(code) {
   throw Object.assign(
     new Error(errors2[code] || errors2.PAGE),
     { macCode: code },
-    code === "REVIEW" ? { code: "FLOW_REVIEW" } : {}
+    ["REVIEW", "DIRECT_IMAGE", "DIRECT_VIDEO"].includes(code) ? { code: "FLOW_" + code } : {}
   );
 }
 var digest2 = (text) => (0, import_node_crypto11.createHash)("sha256").update(text).digest("hex");
@@ -35452,6 +35532,10 @@ var labels = {
   trigger: /^(Settings trigger|生成设置|设置触发器)$/i,
   start: /^(Start generation|开始生成)$/i,
   prompt: /^(What do you want to create\?|[你您](?:想|希望)创作什么[？?])$/i,
+  chat: /^Describe your goal, @ to add media, \/ for direct prompting$/,
+  chatSettings: /^Agent settings, (Standard|Deep thinking)$/,
+  direct: /^Describe the (image|video)$/,
+  remove: /^Remove command$/,
   agent: /^Flow (?:Agent|智能体)$/i,
   one: /^[×x]\s*1$/i,
   details: /^(Account details|账号详情|帳號詳細資料|帳戶詳細資料)$/i,
@@ -35468,6 +35552,50 @@ var clean = (value) => String(value ?? "").replace(/[\u200b\ufeff]/g, "").trim()
 function unique(list, fail4, code = "CONTROL") {
   if (list.length !== 1) fail4(code);
   return list[0];
+}
+function projectIdentity(page, documentTitle, fail4) {
+  const headings = page.find("Heading");
+  const primary = headings.filter((node3) => node3.headingLevel === 1);
+  const chat = page.find("Edit", labels.chat);
+  const direct = page.find("Edit", labels.direct);
+  const hasSidebar = page.find("Hyperlink", /^Chats$/).length > 0;
+  if (chat.length || direct.length || hasSidebar) {
+    const title = typeof documentTitle === "string" ? /^Google Flow - (.{1,160})$/u.exec(documentTitle)?.[1] : void 0;
+    if (!title?.trim() || primary.length || page.find("Edit", labels.prompt).length || headings.filter((n) => n.name === "All media" && n.headingLevel === 2).length !== 1 || page.find("Hyperlink", /^All media$/).length !== 1 || page.find("Hyperlink", /^Chats$/).length !== 1 || chat.length + direct.length !== 1) fail4("PAGE");
+    return { title: title.trim(), layout: "chats" };
+  }
+  const node2 = unique(primary.length ? primary : headings, fail4, "PAGE");
+  if (node2.headingLevel !== void 0 && node2.headingLevel !== 1 || !/^.{1,160}$/u.test(node2.name)) fail4("PAGE");
+  return { title: node2.name, layout: "classic" };
+}
+function composer(page, fail4) {
+  const submit = page.get("Button", labels.start);
+  if (page.layout === "classic") {
+    return {
+      kind: "classic",
+      submit,
+      input: page.get("Edit", labels.prompt),
+      settings: page.get(["Button", "ComboBox"], labels.trigger)
+    };
+  }
+  const chat = page.find("Edit", labels.chat);
+  const direct = page.find("Edit", labels.direct);
+  if (chat.length + direct.length !== 1 || page.find(["CheckBox", "Button"], labels.agent).length) fail4("CONTROL");
+  if (chat.length) {
+    if (page.find("Button", labels.remove).length || page.find(["Button", "ComboBox"], labels.trigger).length) fail4("CONTROL");
+    page.get(["Button", "ComboBox"], labels.chatSettings);
+    return { kind: "chat", input: chat[0], submit };
+  }
+  if (page.find(["Button", "ComboBox"], labels.chatSettings).length) fail4("CONTROL");
+  const remove = page.get("Button", labels.remove);
+  const input = direct[0];
+  return {
+    kind: labels.direct.exec(input.name)[1],
+    input,
+    submit,
+    remove,
+    settings: page.get(["Button", "ComboBox"], labels.trigger)
+  };
 }
 var ariaRoles = new Map(Object.entries({
   heading: "Heading",
@@ -35572,19 +35700,21 @@ function inspectAccount(panel, fail4) {
 }
 function priceFor(page, mode, model, fail4) {
   const selected = page.find("RadioButton").filter((n) => n.selected === true);
-  if (page.menu || selected.filter((n) => mode.test(n.name)).length !== 1 || selected.filter((n) => labels.one.test(n.name)).length !== 1) fail4("COST");
+  const direct = page.layout === "chats";
+  const modes = page.find("RadioButton", /^(Image|Video|图片|图像|视频)$/i);
+  if (page.menu || (direct ? modes.length || composer(page, fail4).kind !== (model === "Omni 1.2 Flash" ? "video" : "image") : selected.filter((n) => mode.test(n.name)).length !== 1) || selected.filter((n) => labels.one.test(n.name)).length !== 1 || selected.some((n) => /^[×x]\s*\d+$/i.test(n.name) && !labels.one.test(n.name))) fail4("COST");
   const link = page.get("Hyperlink", /^\d+(?:,\d{3})*\s*(?:AI\s*)?(credits?|积分|点数)$/i, "COST");
   const credits = Number(link.name.replace(/\D/g, ""));
   const settings = selected.map((n) => n.name).filter((v) => !mode.test(v) && !labels.one.test(v));
   const aspect = page.find(["Button", "ComboBox"], /^(Aspect ratio|宽高比|画幅)[：:]/i);
   if (aspect.length) settings.push(unique(aspect, fail4, "COST").name.split(/[：:]\s*/).slice(1).join(":"));
-  if (!Number.isSafeInteger(credits) || !settings.some((v) => /^\d+:\d+$/.test(v))) fail4("COST");
+  if (!Number.isSafeInteger(credits) || settings.filter((v) => /^\d+:\d+$/.test(v)).length !== 1) fail4("COST");
   if (model === "Omni 1.2 Flash") {
-    if (!settings.some((v) => /^\d{3,4}p\b/i.test(v))) fail4("COST");
+    if (settings.filter((v) => /^\d{3,4}p\b/i.test(v)).length !== 1) fail4("COST");
     settings.push(page.get("Text", /^\d+\s*(?:Sec|秒)$/i, "COST").name);
   }
   const details = [model, ...settings.map((x) => x.replace(/^(\d{3,4}p)\s+.*$/, "$1"))].join(" \xB7 ");
-  return { credits, details, settings };
+  return { credits, details, settings, ...direct ? { direct: composer(page, fail4).kind } : {} };
 }
 
 // src/engines/flow-windows.mjs
@@ -35668,17 +35798,15 @@ function createWindowsFlowDriver({ withClient = windowsClient(), sleep: sleep2 =
         if (w.minimized) fail2("PAGE");
         if (ref && (ref.doc !== w.doc || ref.url !== w.url)) fail2("CHANGED");
         const address = [w.pid, w.window, w.doc, w.url];
-        let title = ref?.title;
+        let title = ref?.title, layout = ref?.layout;
         async function snapshot() {
-          const page2 = windowsPage((await call("snapshot", ...address)).nodes, fail2);
+          const { nodes, documentTitle } = await call("snapshot", ...address);
+          const page2 = windowsPage(nodes, fail2);
           if (projectPage(w) && !(q.op === "follow" && page2.welcome)) {
-            const headings = page2.find("Heading");
-            const primary = headings.filter((node3) => node3.headingLevel === 1);
-            const node2 = unique(primary.length ? primary : headings, fail2, "PAGE");
-            if (node2.headingLevel !== void 0 && node2.headingLevel !== 1 || !/^.{1,160}$/u.test(node2.name)) fail2("PAGE");
-            const heading = node2.name;
-            if (title !== void 0 && title !== heading) fail2("CHANGED");
-            title = heading;
+            const identity4 = projectIdentity(page2, documentTitle, fail2);
+            if (title !== void 0 && title !== identity4.title || layout && layout !== identity4.layout) fail2("CHANGED");
+            title = identity4.title;
+            layout = page2.layout = identity4.layout;
           }
           return page2;
         }
@@ -35714,19 +35842,19 @@ function createWindowsFlowDriver({ withClient = windowsClient(), sleep: sleep2 =
         }
         if (q.op === "new" || q.url && canonicalProject(q.url) !== canonicalProject(w.url)) fail2("CHANGED");
         function editor(s, empty) {
-          const input2 = s.get("Edit", labels.prompt);
-          const submit = s.get("Button", labels.start);
-          const settings = s.get(["Button", "ComboBox"], labels.trigger);
-          if (empty && (typeof input2.value !== "string" || clean(input2.value) || submit.enabled !== false || !agentOff(s))) fail2("DRAFT");
-          return { input: input2, submit, settings };
+          const control = composer(s, fail2);
+          const { input: input2, submit, kind } = control;
+          if (kind !== "classic" && kind !== q.mode) fail2("CHANGED");
+          if (empty && (typeof input2.value !== "string" || clean(input2.value) || submit.enabled !== false || s.find("Button", /^Clear prompt$/).length || kind === "classic" && !agentOff(s))) fail2("DRAFT");
+          return control;
         }
         function clearMenus(s) {
-          if (s.panels.length || s.menu || s.settings) fail2("MENU");
+          if (s.panels.length || s.menu || s.settings || s.find(["List", "Group"], /^Commands$/).length || s.find("Dialog").length) fail2("MENU");
         }
-        const view3 = (s) => ({ ref: { ...bound(w), title }, items: s.media, pending: s.pending.length });
+        const view3 = (s) => ({ ref: { ...bound(w), title, layout }, items: s.media, pending: s.pending.length });
         let page = await snapshot();
         if (q.op === "follow" && page.welcome) return { waiting: true, welcome: true };
-        editor(page, false);
+        composer(page, fail2);
         if (["connect", "find", "follow"].includes(q.op)) return view3(page);
         if (!ref) fail2("CHANGED");
         if (q.op === "status") return { items: page.media, pending: page.pending.length };
@@ -35780,22 +35908,72 @@ function createWindowsFlowDriver({ withClient = windowsClient(), sleep: sleep2 =
         const mode = q.mode === "video" ? /^(Video|视频)$/i : /^(Image|图片|图像)$/i;
         const model = q.mode === "video" ? "Omni 1.2 Flash" : "Nano Banana 3";
         const selected = (s, re) => s.find("RadioButton", re).filter((n) => n.selected === true).length === 1;
+        const direct = layout === "chats";
+        const modeSelected = (s) => direct ? composer(s, fail2).kind === q.mode : selected(s, mode);
+        const manual = q.mode === "video" ? "DIRECT_VIDEO" : "DIRECT_IMAGE";
+        if (direct && composer(page, fail2).kind !== q.mode) {
+          if (q.op !== "quote") fail2("CHANGED");
+          let control = composer(page, fail2);
+          if (control.kind !== "chat") {
+            if (control.submit.enabled !== false || typeof control.input.value !== "string" || clean(control.input.value) || page.find("Button", /^Clear prompt$/).length) fail2("DRAFT");
+            await action(control.remove, "removeCommand");
+            page = await until((s) => s.find("Edit", labels.chat).length === 1);
+            control = composer(page, fail2);
+          }
+          if (control.kind !== "chat") fail2(manual);
+          clearMenus(page);
+          if (control.submit.enabled !== false || control.input.empty === false || page.find("Button", /^Clear prompt$/).length) fail2("DRAFT");
+          if (control.input.empty !== true) fail2(manual);
+          const option = q.mode === "video" ? /^\/video Generate a video directly$/ : /^\/image Generate an image directly$/;
+          try {
+            await action(control.input, "commands");
+            const picker = await until((s) => s.find("ListItem", option).length > 0);
+            const chat = picker.get("Edit", labels.chat, "CHANGED");
+            if (chat.id !== control.input.id) fail2("CHANGED");
+            const list = picker.find(["List", "Group", "Custom"], /^Commands$/);
+            const choices = picker.find("ListItem", option);
+            if (chat.slash !== true || list.length !== 1 || choices.length !== 1 || choices[0].parent !== list[0].id) {
+              if (chat.slash === true) await action(chat, "resetCommands");
+              fail2(manual);
+            }
+            try {
+              await action(choices[0], "chooseCommand");
+            } catch (error2) {
+              if (error2.macCode !== "CONTROL") throw error2;
+            }
+            page = await until((s) => s.find("Edit", labels.direct).length === 1);
+            const remaining = page.find("Edit", labels.chat);
+            if (remaining.length) {
+              if (remaining[0].id !== chat.id) fail2("CHANGED");
+              if (remaining[0].slash === true) await action(remaining[0], "resetCommands");
+              else if (remaining[0].empty === false) fail2("DRAFT");
+              fail2(manual);
+            }
+            if (!modeSelected(page)) fail2(manual);
+            clearMenus(page);
+          } catch (error2) {
+            if (error2.macCode === "CONTROL") fail2(manual);
+            throw error2;
+          }
+        }
+        if (q.op === "submit" && (direct ? q.expected?.direct !== q.mode : q.expected?.direct)) fail2("CHANGED");
         const readPrice = (s) => priceFor(s, mode, model, fail2);
         await action(editor(page, true).settings);
         let quote;
         try {
-          let s = await until((v) => v.find("RadioButton", mode).length, 380);
-          if (!selected(s, mode)) {
-            if (q.op === "submit") fail2("CHANGED");
+          let s = await until((v) => v.find("RadioButton", direct ? labels.one : mode).length, 380);
+          if (!modeSelected(s)) {
+            if (direct || q.op === "submit") fail2("CHANGED");
             await action(s.get("RadioButton", mode));
-            s = await until((v) => selected(v, mode), 450);
+            s = await until(modeSelected, 450);
           }
-          if (!selected(s, mode)) fail2("COST");
+          if (!modeSelected(s)) fail2("COST");
           await action(s.get(["Button", "ComboBox"], labels.family));
           const models2 = (v) => v.find(["MenuItem", "ListItem"]).filter((n) => n.name.replace(/^🍌\s*/u, "") === model);
           const choices = await until((v) => models2(v).length);
           await action(unique(models2(choices), fail2, "MODEL"));
-          s = await until((v) => !v.menu && selected(v, mode), 500);
+          s = await until((v) => !v.menu && modeSelected(v), 500);
+          if (!modeSelected(s) || s.menu) fail2("COST");
           if (!selected(s, labels.one)) {
             if (q.op === "submit") fail2("CHANGED");
             await action(s.get("RadioButton", labels.one));
@@ -35821,7 +35999,7 @@ function createWindowsFlowDriver({ withClient = windowsClient(), sleep: sleep2 =
         const after = await snapshot();
         clearMenus(after);
         const ready = editor(after, false);
-        if (ready.input.id !== input.id || clean(ready.input.value) !== q.prompt || ready.submit.enabled !== true || after.pending.length || !agentOff(after) || !same2(after.media, q.before) || !(q.expires > now())) fail2("INPUT");
+        if (ready.input.id !== input.id || clean(ready.input.value) !== q.prompt || ready.submit.enabled !== true || after.pending.length || !direct && !agentOff(after) || !same2(after.media, q.before) || !(q.expires > now())) fail2("INPUT");
         signal?.throwIfAborted();
         try {
           await action(ready.submit);
@@ -40539,7 +40717,7 @@ function summarizeProjectMarkdown(project, svgManifest = null) {
   return lines.join("\n");
 }
 var server = new Server(
-  { name: "craft-flow", version: "0.4.2" },
+  { name: "craft-flow", version: "0.4.3" },
   { capabilities: { tools: {}, resources: {} } }
 );
 server.setRequestHandler(ListResourcesRequestSchema, async () => ({

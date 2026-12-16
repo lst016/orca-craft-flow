@@ -8,7 +8,7 @@ English instructions are in the “English · Mac quick start” section below.
 
 ## 安装一次
 
-日常使用推荐 [Mac 正式版 0.3.6](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.3.6)。想试用 Flow Music 和 Lyria 4，可选 [Mac 0.4.2 音乐预览版](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.4.2-preview)。两版使用同一插件目录，请只安装一个版本。
+日常使用推荐 [Mac 正式版 0.3.6](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.3.6)。使用多个 Chrome 个人资料、新版英文 Chats 界面，或想试用 Flow Music 和 Lyria 4，请选 [Mac 0.4.3 预览版](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.4.3-preview)。两版使用同一插件目录，请只安装一个版本。
 
 升级前请先完成取回，把旧的 craft-flow 文件夹移到插件目录以外作为备份，避免合并两个版本。
 
@@ -41,6 +41,8 @@ macOS 的「辅助功能」允许 Antigravity 控制其他应用。Craft Flow �
 
 ## 第一次先查价，不花积分
 
+**新版 Chats 界面（0.4.3 预览版）**　新版目前匹配英文控件。展开侧栏并停在 **All media**。在官网空白框键入 `/`，点选 `/image` 或 `/video`，看到 **Describe the image** 或 **Describe the video** 后回插件查价。不用发送消息。切换类型时，先移除旧的模式标签再选新模式。
+
 1. 选「生图」或「生视频」，输入想法，比如「清晨的湖面上漂着一只薄荷色纸船」。
 2. 点「查看所需积分」。查价会选定模型和单份输出，但不会提交任务。只想测试连接，到这里就可以停下。
 3. 准备生成时，请核对账号、项目、参数和积分，在两分钟内点一次「确认生成」。实际扣点由 Google Flow 结算。提交期间请勿同时编辑官网项目。
@@ -48,9 +50,9 @@ macOS 的「辅助功能」允许 Antigravity 控制其他应用。Craft Flow �
 
 **哪些功能另收费？** Google Flow 面板使用当前连接账号的积分。自动拆层、Omni API 和部分工作流使用另行配置的服务，按该服务计费。聊天里的视频工具不使用 Flow 积分。剪辑和导出可能需要 FFmpeg。
 
-## 给短片配乐 · Mac 0.4.2 音乐预览版
+## 给短片配乐 · Mac 0.4.3 音乐预览版
 
-**以下 Lyria 4 功能仅在 Mac 0.4.2 音乐预览版中提供。正式版 0.3.6 仍使用 Lyria 3.5。** 在左侧点 **配音乐** 打开 **音轨工坊**，任选一种方式。
+**以下 Lyria 4 功能仅在 Mac 0.4.3 音乐预览版中提供。正式版 0.3.6 仍使用 Lyria 3.5。** 在左侧点 **配音乐** 打开 **音轨工坊**，任选一种方式。
 
 ### Flow Music · 免 Key
 
@@ -114,7 +116,7 @@ Use your own Google Flow credits to create images and videos in Craft Flow. You�
 
 ### Install once
 
-Choose [Mac 0.3.6 stable](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.3.6) for everyday use or the [Mac 0.4.2 music preview](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.4.2-preview) to try Flow Music and Lyria 4. Both use the same folder. Install only one version at a time.
+Choose [Mac 0.3.6 stable](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.3.6) for everyday use or the [Mac 0.4.3 preview](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.4.3-preview) for multiple Chrome profiles, the new English Chats layout, Flow Music or Lyria 4. Both use the same folder. Install only one version at a time.
 
 If upgrading, finish any pending imports and move the old craft-flow folder outside the plugins directory as a backup. Avoid merging versions.
 
@@ -145,6 +147,8 @@ Check your email, project and balance. If the balance is missing, choose **Check
 
 ### Start with a free price check
 
+**Chats layout (0.4.3 preview)** — Keep the English sidebar expanded on **All media**. In the empty web composer, type `/` and click `/image` or `/video`. Return to Craft Flow without sending. To switch, remove the old command first.
+
 1. Select **Image** or **Video** and enter a prompt such as “A mint-green paper boat drifting on a lake at dawn.”
 2. Choose **Check credits**. This selects the model and a single output. You can stop here without submitting a job or spending credits.
 3. To generate, review the account, project, settings and cost. Choose **Confirm generation** once within two minutes. Google Flow charges the credits. Avoid editing the online project during submission.
@@ -152,9 +156,9 @@ Check your email, project and balance. If the balance is missing, choose **Check
 
 **Other costs** — Automated layer extraction, Omni API and some workflows use separately billed services. The chat video tool does not use Flow credits. Editing or exporting may require FFmpeg.
 
-### Add a soundtrack · Mac 0.4.2 music preview
+### Add a soundtrack · Mac 0.4.3 music preview
 
-**The Lyria 4 controls below are in the Mac 0.4.2 music preview. The stable 0.3.6 release uses Lyria 3.5.** Select **Audio** to open **Audio Studio**.
+**The Lyria 4 controls below are in the Mac 0.4.3 music preview. The stable 0.3.6 release uses Lyria 3.5.** Select **Audio** to open **Audio Studio**.
 
 #### Flow Music · no API key
 

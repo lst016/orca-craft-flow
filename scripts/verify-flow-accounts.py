@@ -391,6 +391,23 @@ def verify(browser, uri, fixture, screenshots):
     page.locator("[data-flow-forget-cancel]").click()
     finish(page, "status", "macAccounts")
 
+    # Manual Chats selection preserves the draft, never unlocks submission,
+    # and requires a fresh price check after the user chooses the command.
+    for locale, kind, button in (("zh-CN", "image", "查看所需积分"), ("en-US", "video", "Check credits")):
+        page = load(locale, desktop="windows", manualCommand=True, draft=DRAFT)
+        page.locator("[data-studio-mode=" + kind + "]").click()
+        page.locator("#flow-draft").fill(DRAFT)
+        page.locator("#flow-confirm").click()
+        expect(page.locator(PANEL)).to_contain_text("/" + kind)
+        expect(page.locator("#flow-confirm")).to_have_text(button)
+        expect(page.locator("#flow-draft")).to_have_value(DRAFT)
+        expect(page.locator(".cf-flow-price strong")).to_have_count(0)
+        windows_panel(page)
+        update(page, manualCommand=False)
+        page.locator("#flow-confirm").click()
+        expect(page.locator(".cf-flow-price strong")).to_be_visible()
+        finish(page, "status", "quote", "status", "quote")
+
     page = load("en-US", desktop="windows", recovery=True)
     windows_panel(page)
     page.locator("[data-resume-tracking]").click()

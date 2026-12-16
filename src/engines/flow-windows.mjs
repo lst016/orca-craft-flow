@@ -4,7 +4,7 @@ import {failFlow as fail} from "./flow-mac.mjs";
 import {canonicalProject} from "./flow-mac-start.mjs";
 import {watchFlowOriginal} from "./flow-download.mjs";
 import {windowsClient} from "./flow-windows-client.mjs";
-import {windowsPage,inspectAccount,priceFor,clean,labels,unique} from "./flow-windows-page.mjs";
+import {windowsPage,projectIdentity,composer,inspectAccount,priceFor,clean,labels,unique} from "./flow-windows-page.mjs";
 
 const home="https://flow.google.com/";
 const isHome=url=>typeof url==="string" && /^https:\/\/flow\.google\.com\/(?:u\/(?:0|[1-9]\d?)\/)?$/.test(url);
@@ -88,19 +88,15 @@ export function createWindowsFlowDriver({withClient=windowsClient(),sleep=wait,n
       if(w.minimized)fail("PAGE");
       if(ref && (ref.doc!==w.doc || ref.url!==w.url))fail("CHANGED");
       const address=[w.pid,w.window,w.doc,w.url];
-      let title=ref?.title;
+      let title=ref?.title,layout=ref?.layout;
       async function snapshot(){
-        const page=windowsPage((await call("snapshot",...address)).nodes,fail);
+        const {nodes,documentTitle}=await call("snapshot",...address);
+        const page=windowsPage(nodes,fail);
         if(projectPage(w) && !(q.op==="follow" && page.welcome)){
-          // Flow groups existing media under date headings. A lone heading
-          // without a level remains valid for older accessibility providers.
-          const headings=page.find("Heading");
-          const primary=headings.filter(node=>node.headingLevel===1);
-          const node=unique(primary.length ? primary : headings,fail,"PAGE");
-          if((node.headingLevel!==undefined && node.headingLevel!==1) || !/^.{1,160}$/u.test(node.name))fail("PAGE");
-          const heading=node.name;
-          if(title!==undefined && title!==heading)fail("CHANGED");
-          title=heading;
+          const identity=projectIdentity(page,documentTitle,fail);
+          if((title!==undefined && title!==identity.title) || (layout && layout!==identity.layout))fail("CHANGED");
+          title=identity.title;
+          layout=page.layout=identity.layout;
         }
         return page;
       }
@@ -136,20 +132,21 @@ export function createWindowsFlowDriver({withClient=windowsClient(),sleep=wait,n
       }
       if(q.op==="new" || (q.url && canonicalProject(q.url)!==canonicalProject(w.url)))fail("CHANGED");
       function editor(s,empty){
-        const input=s.get("Edit",labels.prompt);
-        const submit=s.get("Button",labels.start);
-        const settings=s.get(["Button","ComboBox"],labels.trigger);
+        const control=composer(s,fail);
+        const {input,submit,kind}=control;
+        if(kind!=="classic" && kind!==q.mode)fail("CHANGED");
         if(empty && (typeof input.value!=="string" || clean(input.value) || submit.enabled!==false ||
-          !agentOff(s)))fail("DRAFT");
-        return {input,submit,settings};
+          s.find("Button",/^Clear prompt$/).length || (kind==="classic" && !agentOff(s))))fail("DRAFT");
+        return control;
       }
       function clearMenus(s){
-        if(s.panels.length || s.menu || s.settings)fail("MENU");
+        if(s.panels.length || s.menu || s.settings || s.find(["List","Group"],/^Commands$/).length ||
+          s.find("Dialog").length)fail("MENU");
       }
-      const view=s=>({ref:{...bound(w),title},items:s.media,pending:s.pending.length});
+      const view=s=>({ref:{...bound(w),title,layout},items:s.media,pending:s.pending.length});
       let page=await snapshot();
       if(q.op==="follow" && page.welcome)return {waiting:true,welcome:true};
-      editor(page,false);
+      composer(page,fail);
       if(["connect","find","follow"].includes(q.op))return view(page);
       if(!ref)fail("CHANGED");
       if(q.op==="status")return {items:page.media,pending:page.pending.length};
@@ -203,22 +200,80 @@ export function createWindowsFlowDriver({withClient=windowsClient(),sleep=wait,n
       const mode=q.mode==="video"?/^(Video|视频)$/i:/^(Image|图片|图像)$/i;
       const model=q.mode==="video"?"Omni 1.2 Flash":"Nano Banana 3";
       const selected=(s,re)=>s.find("RadioButton",re).filter(n=>n.selected===true).length===1;
+      const direct=layout==="chats";
+      const modeSelected=s=>direct ? composer(s,fail).kind===q.mode : selected(s,mode);
+      const manual=q.mode==="video"?"DIRECT_VIDEO":"DIRECT_IMAGE";
+      if(direct && composer(page,fail).kind!==q.mode){
+        // A confirmation must never switch modes or enter chat. On a quote
+        // only, try Flow's own command picker without sending a message.
+        if(q.op!=="quote")fail("CHANGED");
+        let control=composer(page,fail);
+        if(control.kind!=="chat"){
+          if(control.submit.enabled!==false || typeof control.input.value!=="string" ||
+             clean(control.input.value) || page.find("Button",/^Clear prompt$/).length)fail("DRAFT");
+          await action(control.remove,"removeCommand");
+          page=await until(s=>s.find("Edit",labels.chat).length===1);
+          control=composer(page,fail);
+        }
+        if(control.kind!=="chat")fail(manual);
+        clearMenus(page);
+        if(control.submit.enabled!==false || control.input.empty===false ||
+           page.find("Button",/^Clear prompt$/).length)fail("DRAFT");
+        // Some UIA providers expose the chat label without a Value pattern.
+        // Never try writing to that editor or claim it contains a draft.
+        if(control.input.empty!==true)fail(manual);
+        const option=q.mode==="video"?/^\/video Generate a video directly$/:/^\/image Generate an image directly$/;
+        try{
+          await action(control.input,"commands");
+          const picker=await until(s=>s.find("ListItem",option).length>0);
+          const chat=picker.get("Edit",labels.chat,"CHANGED");
+          if(chat.id!==control.input.id)fail("CHANGED");
+          const list=picker.find(["List","Group","Custom"],/^Commands$/);
+          const choices=picker.find("ListItem",option);
+          if(chat.slash!==true || list.length!==1 || choices.length!==1 || choices[0].parent!==list[0].id){
+            if(chat.slash===true)await action(chat,"resetCommands");
+            fail(manual);
+          }
+          try{
+            await action(choices[0],"chooseCommand");
+          }catch(error){
+            if(error.macCode!=="CONTROL")throw error;
+            // An unavailable action or a lost acknowledgement is not a
+            // reason to click twice. Check the resulting editor instead.
+          }
+          page=await until(s=>s.find("Edit",labels.direct).length===1);
+          const remaining=page.find("Edit",labels.chat);
+          if(remaining.length){
+            if(remaining[0].id!==chat.id)fail("CHANGED");
+            if(remaining[0].slash===true)await action(remaining[0],"resetCommands");
+            else if(remaining[0].empty===false)fail("DRAFT");
+            fail(manual);
+          }
+          if(!modeSelected(page))fail(manual);
+          clearMenus(page);
+        }catch(error){
+          if(error.macCode==="CONTROL")fail(manual);
+          throw error;
+        }
+      }
+      if(q.op==="submit" && (direct ? q.expected?.direct!==q.mode : q.expected?.direct))fail("CHANGED");
       const readPrice=s=>priceFor(s,mode,model,fail);
       await action(editor(page,true).settings);
       let quote;
       try{
-        let s=await until(v=>v.find("RadioButton",mode).length,380);
-        if(!selected(s,mode)){
-          if(q.op==="submit")fail("CHANGED");
+        let s=await until(v=>v.find("RadioButton",direct?labels.one:mode).length,380);
+        if(!modeSelected(s)){
+          if(direct || q.op==="submit")fail("CHANGED");
           await action(s.get("RadioButton",mode));
-          s=await until(v=>selected(v,mode),450);
+          s=await until(modeSelected,450);
         }
-        if(!selected(s,mode))fail("COST");
+        if(!modeSelected(s))fail("COST");
         await action(s.get(["Button","ComboBox"],labels.family));
         const models=v=>v.find(["MenuItem","ListItem"]).filter(n=>n.name.replace(/^🍌\s*/u,"")===model);
         const choices=await until(v=>models(v).length);
         await action(unique(models(choices),fail,"MODEL"));
-        s=await until(v=>!v.menu && selected(v,mode),500);
+        s=await until(v=>!v.menu && modeSelected(v),500);
+        if(!modeSelected(s) || s.menu)fail("COST");
         if(!selected(s,labels.one)){
           if(q.op==="submit")fail("CHANGED");
           await action(s.get("RadioButton",labels.one));
@@ -245,7 +300,7 @@ export function createWindowsFlowDriver({withClient=windowsClient(),sleep=wait,n
       clearMenus(after);
       const ready=editor(after,false);
       if(ready.input.id!==input.id || clean(ready.input.value)!==q.prompt || ready.submit.enabled!==true ||
-         after.pending.length || !agentOff(after) ||
+         after.pending.length || (!direct && !agentOff(after)) ||
          !same(after.media,q.before) || !(q.expires>now()))fail("INPUT");
       signal?.throwIfAborted();
       // The receipt is already durable. Once the request leaves this process,

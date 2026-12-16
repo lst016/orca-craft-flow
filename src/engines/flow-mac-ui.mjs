@@ -41,6 +41,11 @@ function execute(q) {
   if(!normal.length && q.op==="follow" && q.target)stop("WINDOW");
   const pid=Number(unique(normal,"CONNECT").processIdentifier);
   const app=$.AXUIElementCreateApplication(pid);
+  // Trusted clients can still see just the browser frame until Chrome
+  // publishes its web accessibility tree. Either hint may be unsupported.
+  for(const attribute of ["AXEnhancedUserInterface","AXManualAccessibility"]){
+    try { $.AXUIElementSetAttributeValue(app,$(attribute),$.kCFBooleanTrue); } catch {}
+  }
   const windows=list(app,"AXWindows");
   function hostWindow(active){
     const hosts=$.NSRunningApplication.runningApplicationsWithBundleIdentifier("com.google.antigravity");
@@ -77,8 +82,11 @@ function execute(q) {
       delay(.15);
       const current=list(app,"AXWindows");
       const added=current.filter(w=>!windows.some(old=>key(old)===key(w)));
-      if(added.length===1 && key(current[0])===key(added[0]) &&
-        /^(?:New Tab|新标签页|新分頁)\s*[-–]\s*Google Chrome$/.test(val(added[0],"AXTitle")||"")){
+      if(added.length!==1 || key(current[0])!==key(added[0]))continue;
+      // With multiple profiles Chrome appends the profile name to the title.
+      const title=val(added[0],"AXTitle")||"";
+      if(/^(?:New Tab|新标签页|新分頁)\s*[-–]\s*Google Chrome(?:\s*[-–]\s*\S[^\r\n]*)?$/.test(title) &&
+         !/Incognito|无痕|無痕/i.test(title)){
         const target={pid:pid,window:key(added[0]),source:source && source.id};
         return {target:target};
       }
@@ -119,6 +127,15 @@ function execute(q) {
       for(const c of list(e,"AXChildren"))visit(c,depth+1);
     }
     visit(w,0);
+    if(!docs.length){
+      delay(.25);
+      if(q.op==="connect" || q.op==="useWindow"){
+        const front=list(app,"AXWindows")[0];
+        if(!front || key(front)!==key(w) || val(w,"AXMinimized"))stop("CHANGED");
+      }
+      count=0;
+      visit(w,0);
+    }
     if(!docs.length && q.op==="wait")stop("PAGE");
     return unique(docs,ref?"CHANGED":"CONNECT");
   }
@@ -223,6 +240,10 @@ function execute(q) {
     press(buttons[0]);
     return {created:true};
   }
+  const chatPrompt=/^Describe your goal, @ to add media, \/ for direct prompting$/;
+  const directPrompt=/^Describe the (image|video)$/;
+  const agentMenu=/^Agent settings, (Standard|Deep thinking)$/;
+  let boundTitle=ref && ref.title, layout=ref && ref.layout;
   function snapshot(){
     guard();
     const nodes=[],items=[],radio=[],text=[],pending=[],panels=[];
@@ -272,10 +293,29 @@ function execute(q) {
        !find("AXButton",/^(Start generation|开始生成)$/i).length)return {welcome:true};
     const headings=find("AXHeading",/.*/);
     const primary=headings.filter(n=>Number(val(n.e,"AXValue"))===1);
-    const title=unique(primary.length ? primary : headings,"PAGE").name;
+    const chats=find("AXLink",/^Chats$/);
+    const chat=find("AXTextArea",chatPrompt), direct=find("AXTextArea",directPrompt);
+    const modern=!!(chats.length || chat.length || direct.length);
+    let title,kind="classic";
+    if(modern){
+      const caption=/^Google Flow - (.{1,160})$/.exec(val(doc,"AXTitle")||"");
+      if(!caption || primary.length || chats.length!==1 || find("AXLink",/^All media$/).length!==1 ||
+         headings.filter(n=>n.name==="All media" && Number(val(n.e,"AXValue"))===2).length!==1 ||
+         chat.length+direct.length!==1 || find("AXTextArea",prompt).length)stop("PAGE");
+      title=caption[1].trim();
+      kind=chat.length?"chat":directPrompt.exec(direct[0].name)[1];
+    }else{
+      const heading=unique(primary.length ? primary : headings,"PAGE");
+      const level=Number(val(heading.e,"AXValue"));
+      if(level && level!==1)stop("PAGE");
+      title=heading.name;
+    }
     if(!/^.{1,160}$/.test(title))stop("PAGE");
-    if(ref && (q.op!=="account" || ref.title!==undefined) && title!==ref.title)stop("CHANGED");
-    return {get:get,find:find,title:title,items:items,radio:radio,text:text,pending:pending,panels:panels};
+    const current=modern?"chats":"classic";
+    if((layout && layout!==current) || (boundTitle!==undefined && boundTitle!==null && boundTitle!==title))stop("CHANGED");
+    layout=binding.layout=current;
+    boundTitle=title;
+    return {get:get,find:find,title:title,kind:kind,items:items,radio:radio,text:text,pending:pending,panels:panels};
   }
   const trigger=/^(Settings trigger|生成设置|设置触发器)$/i;
   const start=/^(Start generation|开始生成)$/i;
@@ -283,11 +323,32 @@ function execute(q) {
   const mode=q.mode==="video"?/^(Video|视频)$/i:/^(Image|图片|图像)$/i;
   const one=/^[×x]\s*1$/i;
   const selected=(s,re)=>s.radio.filter(x=>re.test(x)).length===1;
+  function buttons(s,re){return s.find("AXButton",re).concat(s.find("AXPopUpButton",re));}
+  function actionButton(s,re){return unique(buttons(s,re),"CONTROL").e;}
+  function safeMode(s){
+    if(s.kind==="classic")return val(s.get("AXCheckBox",/^Flow (?:Agent|智能体)$/i),"AXValue")===0;
+    return s.kind===q.mode && !buttons(s,agentMenu).length && buttons(s,/^Remove command$/).length===1;
+  }
   function editor(s,empty) {
-    const input=s.get("AXTextArea",prompt), submit=s.get("AXButton",start);
-    s.get("AXButton",trigger);
-    if(empty && (val(submit,"AXEnabled")!==false || clean(val(input,"AXValue")) ||
-       val(s.get("AXCheckBox",/^Flow (?:Agent|智能体)$/i),"AXValue")!==0))stop("DRAFT");
+    const input=s.get("AXTextArea",s.kind==="classic"?prompt:s.kind==="chat"?chatPrompt:directPrompt);
+    const submit=s.get("AXButton",start);
+    if(s.kind==="chat"){
+      actionButton(s,agentMenu);
+      if(buttons(s,trigger).length || buttons(s,/^Remove command$/).length)stop("CONTROL");
+    }else{
+      actionButton(s,trigger);
+      if(s.kind!=="classic" && (buttons(s,agentMenu).length || buttons(s,/^Remove command$/).length!==1))stop("CONTROL");
+    }
+    if(empty){
+      const value=val(input,"AXValue");
+      if(val(submit,"AXEnabled")!==false || clean(value) ||
+         buttons(s,/^Clear prompt$/).length)stop("DRAFT");
+      if(s.kind!=="classic" && s.kind!==q.mode){
+        if(q.op!=="quote")stop("CHANGED");
+        stop(q.mode==="video"?"DIRECT_VIDEO":"DIRECT_IMAGE");
+      }
+      if(typeof value!=="string" || (s.kind==="classic" && !safeMode(s)))stop("DRAFT");
+    }
     return {input:input,submit:submit};
   }
   function media(s) {return s.items.map(i=>({title:i.title,mode:i.mode}));}
@@ -462,37 +523,45 @@ function execute(q) {
   editor(first,true);
   if(first.find("AXMenuItem",/.*/).length || first.find("AXRadioButton",one).length)stop("MENU");
   const model=q.mode==="video" ? "Omni 1.2 Flash":"Nano Banana 3";
+  const direct=layout==="chats";
+  if(q.op==="submit" && (direct ? !q.expected || q.expected.direct!==q.mode : q.expected && q.expected.direct))stop("CHANGED");
+  const modeSelected=s=>direct ? safeMode(s) : selected(s,mode);
   function price(s) {
-    if(!selected(s,mode)||!selected(s,one)||s.find("AXMenuItem",/.*/).length)stop("COST");
+    if(!modeSelected(s)||!selected(s,one)||s.find("AXMenuItem",/.*/).length ||
+       s.radio.some(v=>/^[×x]\s*\d+$/i.test(v) && !one.test(v)) ||
+       (direct && s.find("AXRadioButton",/^(Image|Video|图片|图像|视频)$/i).length))stop("COST");
     const link=unique(s.find("AXLink",/^\d+(?:,\d{3})*\s*(?:AI\s*)?(credits?|积分|点数)$/i),"COST");
     const credits=Number(link.name.replace(/[^\d]/g,""));
     const settings=s.radio.filter(v=>!one.test(v)&&!mode.test(v));
-    const aspect=s.find("AXPopUpButton",/^(Aspect ratio|宽高比|画幅)[：:]/i);
+    const aspect=buttons(s,/^(Aspect ratio|宽高比|画幅)[：:]/i);
     if(aspect.length)settings.push(unique(aspect).name.split(/[：:]\s*/).slice(1).join(":"));
-    if(!settings.some(v=>/^\d+:\d+$/.test(v)))stop("COST");
+    if(settings.filter(v=>/^\d+:\d+$/.test(v)).length!==1)stop("COST");
     if(q.mode==="video"){
       const length=unique(s.text.filter(t=>/^\d+\s*(?:Sec|秒)$/i.test(t)),"COST");
-      if(!settings.some(v=>/^\d{3,4}p\b/i.test(v)))stop("COST");
+      if(settings.filter(v=>/^\d{3,4}p\b/i.test(v)).length!==1)stop("COST");
       settings.push(length);
     }
     const details=[model].concat(settings.map(x=>x.replace(/^(\d{3,4}p)\s+.*$/,"$1"))).join(" · ");
-    return {credits:credits,details:details,settings:settings};
+    const result={credits:credits,details:details,settings:settings};
+    if(direct)result.direct=s.kind;
+    return result;
   }
   let quote;
-  press(first.get("AXButton",trigger));
+  press(actionButton(first,trigger));
   try {
-    let s=waitForControl(v=>v.find("AXRadioButton",mode).length,.42);
-    if(!selected(s,mode)){
-      if(q.op==="submit")stop("CHANGED");
+    let s=waitForControl(v=>v.find("AXRadioButton",direct?one:mode).length,.42);
+    if(!modeSelected(s)){
+      if(direct || q.op==="submit")stop("CHANGED");
       press(s.get("AXRadioButton",mode));s=waitForControl(v=>selected(v,mode),.6);
     }
-    if(!selected(s,mode))stop("COST");
+    if(!modeSelected(s))stop("COST");
     // Chrome exposes the picker with a generic title. Pick the advertised
     // family explicitly, including during the final pre-submit check.
-    press(s.get("AXPopUpButton",/^(Select model family|选择模型系列|选择模型)$/i));
+    press(actionButton(s,/^(Select model family|选择模型系列|选择模型)$/i));
     const models=v=>v.find("AXMenuItem",/./).filter(x=>x.name.replace(/^🍌\s*/,"")===model);
     const family=unique(models(waitForControl(v=>models(v).length,.4)),"MODEL");
-    press(family.e);s=waitForControl(v=>!v.find("AXMenuItem",/.*/).length && selected(v,mode),.6);
+    press(family.e);s=waitForControl(v=>!v.find("AXMenuItem",/.*/).length && modeSelected(v),.6);
+    if(!modeSelected(s) || s.find("AXMenuItem",/.*/).length)stop("COST");
     if(!selected(s,one)){
       if(q.op==="submit")stop("CHANGED");
       press(s.get("AXRadioButton",one));s=waitForControl(v=>selected(v,one),.5);
@@ -502,7 +571,7 @@ function execute(q) {
     if(JSON.stringify(price(snapshot()))!==JSON.stringify(quote))stop("COST");
   } finally {
     const current=snapshot();
-    if(current.find("AXRadioButton",one).length)press(current.get("AXButton",trigger));
+    if(current.find("AXRadioButton",one).length)press(actionButton(current,trigger));
   }
   if(q.op==="quote")return verified?Object.assign({account:verified.account},quote):quote;
   if(!q.prompt||!q.expected||JSON.stringify(quote)!==JSON.stringify(q.expected)||
@@ -516,7 +585,7 @@ function execute(q) {
   delay(.55);
   const after=snapshot(), ready=editor(after,false);
   if(key(ready.input)!==key(input)||clean(val(ready.input,"AXValue"))!==q.prompt||
-     val(after.get("AXCheckBox",/^Flow (?:Agent|智能体)$/i),"AXValue")!==0||
+     !safeMode(after)||
      val(ready.submit,"AXEnabled")!==true || JSON.stringify(media(before))!==JSON.stringify(media(after))||
      !(q.expires>Date.now()))stop("INPUT");
   guard();

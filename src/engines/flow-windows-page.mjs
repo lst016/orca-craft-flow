@@ -5,6 +5,10 @@ export const labels={
   trigger:/^(Settings trigger|生成设置|设置触发器)$/i,
   start:/^(Start generation|开始生成)$/i,
   prompt:/^(What do you want to create\?|[你您](?:想|希望)创作什么[？?])$/i,
+  chat:/^Describe your goal, @ to add media, \/ for direct prompting$/,
+  chatSettings:/^Agent settings, (Standard|Deep thinking)$/,
+  direct:/^Describe the (image|video)$/,
+  remove:/^Remove command$/,
   agent:/^Flow (?:Agent|智能体)$/i,
   one:/^[×x]\s*1$/i,
   details:/^(Account details|账号详情|帳號詳細資料|帳戶詳細資料)$/i,
@@ -21,6 +25,46 @@ export const clean=value=>String(value??"").replace(/[\u200b\ufeff]/g,"").trim()
 export function unique(list,fail,code="CONTROL"){
   if(list.length!==1)fail(code);
   return list[0];
+}
+// All media and date groups are H2s on the Chats rollout. The project title
+// comes from the bound web document, never a date, a tab caption or a draft.
+export function projectIdentity(page,documentTitle,fail){
+  const headings=page.find("Heading");
+  const primary=headings.filter(node=>node.headingLevel===1);
+  const chat=page.find("Edit",labels.chat);
+  const direct=page.find("Edit",labels.direct);
+  const hasSidebar=page.find("Hyperlink",/^Chats$/).length>0;
+  if(chat.length || direct.length || hasSidebar){
+    const title=typeof documentTitle==="string" ? /^Google Flow - (.{1,160})$/u.exec(documentTitle)?.[1] : undefined;
+    if(!title?.trim() || primary.length || page.find("Edit",labels.prompt).length ||
+       headings.filter(n=>n.name==="All media" && n.headingLevel===2).length!==1 ||
+       page.find("Hyperlink",/^All media$/).length!==1 || page.find("Hyperlink",/^Chats$/).length!==1 ||
+       chat.length+direct.length!==1)fail("PAGE");
+    return {title:title.trim(),layout:"chats"};
+  }
+  const node=unique(primary.length ? primary : headings,fail,"PAGE");
+  if((node.headingLevel!==undefined && node.headingLevel!==1) || !/^.{1,160}$/u.test(node.name))fail("PAGE");
+  return {title:node.name,layout:"classic"};
+}
+export function composer(page,fail){
+  const submit=page.get("Button",labels.start);
+  if(page.layout==="classic"){
+    return {kind:"classic",submit,input:page.get("Edit",labels.prompt),
+      settings:page.get(["Button","ComboBox"],labels.trigger)};
+  }
+  const chat=page.find("Edit",labels.chat);
+  const direct=page.find("Edit",labels.direct);
+  if(chat.length+direct.length!==1 || page.find(["CheckBox","Button"],labels.agent).length)fail("CONTROL");
+  if(chat.length){
+    if(page.find("Button",labels.remove).length || page.find(["Button","ComboBox"],labels.trigger).length)fail("CONTROL");
+    page.get(["Button","ComboBox"],labels.chatSettings);
+    return {kind:"chat",input:chat[0],submit};
+  }
+  if(page.find(["Button","ComboBox"],labels.chatSettings).length)fail("CONTROL");
+  const remove=page.get("Button",labels.remove);
+  const input=direct[0];
+  return {kind:labels.direct.exec(input.name)[1],input,submit,remove,
+    settings:page.get(["Button","ComboBox"],labels.trigger)};
 }
 const ariaRoles=new Map(Object.entries({
   heading:"Heading",button:"Button",link:"Hyperlink",menuitem:"MenuItem",menuitemradio:"MenuItem",
@@ -106,18 +150,22 @@ export function inspectAccount(panel,fail) {
 
 export function priceFor(page,mode,model,fail) {
   const selected=page.find("RadioButton").filter(n=>n.selected===true);
-  if(page.menu || selected.filter(n=>mode.test(n.name)).length!==1 ||
-     selected.filter(n=>labels.one.test(n.name)).length!==1)fail("COST");
+  const direct=page.layout==="chats";
+  const modes=page.find("RadioButton",/^(Image|Video|图片|图像|视频)$/i);
+  if(page.menu || (direct ? modes.length || composer(page,fail).kind!==(model==="Omni 1.2 Flash"?"video":"image")
+     : selected.filter(n=>mode.test(n.name)).length!==1) ||
+     selected.filter(n=>labels.one.test(n.name)).length!==1 ||
+     selected.some(n=>/^[×x]\s*\d+$/i.test(n.name) && !labels.one.test(n.name)))fail("COST");
   const link=page.get("Hyperlink",/^\d+(?:,\d{3})*\s*(?:AI\s*)?(credits?|积分|点数)$/i,"COST");
   const credits=Number(link.name.replace(/\D/g,""));
   const settings=selected.map(n=>n.name).filter(v=>!mode.test(v)&&!labels.one.test(v));
   const aspect=page.find(["Button","ComboBox"],/^(Aspect ratio|宽高比|画幅)[：:]/i);
   if(aspect.length)settings.push(unique(aspect,fail,"COST").name.split(/[：:]\s*/).slice(1).join(":"));
-  if(!Number.isSafeInteger(credits) || !settings.some(v=>/^\d+:\d+$/.test(v)))fail("COST");
+  if(!Number.isSafeInteger(credits) || settings.filter(v=>/^\d+:\d+$/.test(v)).length!==1)fail("COST");
   if(model==="Omni 1.2 Flash"){
-    if(!settings.some(v=>/^\d{3,4}p\b/i.test(v)))fail("COST");
+    if(settings.filter(v=>/^\d{3,4}p\b/i.test(v)).length!==1)fail("COST");
     settings.push(page.get("Text",/^\d+\s*(?:Sec|秒)$/i,"COST").name);
   }
   const details=[model,...settings.map(x=>x.replace(/^(\d{3,4}p)\s+.*$/,"$1"))].join(" · ");
-  return {credits,details,settings};
+  return {credits,details,settings,...(direct?{direct:composer(page,fail).kind}:{})};
 }

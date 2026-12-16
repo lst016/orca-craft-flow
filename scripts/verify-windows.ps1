@@ -20,7 +20,7 @@ function Test-CraftFlowComponent([string]$File, [string]$Label) {
     }
     Write-Output "$Label OK"
 }
-function Test-CraftFlowProjectControls([object[]]$Controls) {
+function Test-CraftFlowProjectControls([object[]]$Controls, [string]$DocumentTitle) {
     # Date groups add H2s. Match the driver's unique project H1 or a
     # single heading from an older provider with no heading levels.
     $headings = @($controls | Where-Object { $_.heading -or $_.aria -eq 'heading' })
@@ -28,13 +28,43 @@ function Test-CraftFlowProjectControls([object[]]$Controls) {
     if ($titles.Count -eq 0 -and $headings.Count -eq 1 -and $null -eq $headings[0].headingLevel) {
         $titles = $headings
     }
+    $edits = @($Controls | Where-Object { $_.role -eq 'Edit' -or $_.aria -eq 'textbox' })
+    $chat = @($edits | Where-Object { $_.name -ceq 'Describe your goal, @ to add media, / for direct prompting' })
+    $direct = @($edits | Where-Object { $_.name -cmatch '^Describe the (image|video)$' })
+    $links = @($Controls | Where-Object { $_.role -eq 'Hyperlink' -or $_.aria -eq 'link' })
+    $chats = @($links | Where-Object { $_.name -ceq 'Chats' })
+    $modern = $chats.Count + $chat.Count + $direct.Count -gt 0
     $checks = [ordered]@{
         Heading = $titles.Count
         DateOrOtherHeadings = $headings.Count - $titles.Count
-        Prompt = @($controls | Where-Object { ($_.role -eq 'Edit' -or $_.aria -eq 'textbox') -and $null -ne $_.value }).Count
+        Prompt = @($edits | Where-Object { $null -ne $_.value }).Count
         Buttons = @($controls | Where-Object { $_.role -eq 'Button' }).Count
     }
+    if ($modern) {
+        $buttons = @($Controls | Where-Object { $_.role -in 'Button','ComboBox' -or $_.aria -in 'button','combobox' })
+        $checks.DocumentTitle = [int]($DocumentTitle -cmatch '^Google Flow - (?=.{1,160}$).*\S.*$')
+        $checks.MediaHeading = @($headings | Where-Object { $_.headingLevel -eq 2 -and $_.name -ceq 'All media' }).Count
+        $checks.MediaLink = @($links | Where-Object { $_.name -ceq 'All media' }).Count
+        $checks.ChatsLink = $chats.Count
+        $checks.ChatBox = $chat.Count
+        $checks.DirectBox = $direct.Count
+        $checks.AgentSettings = @($buttons | Where-Object { $_.name -cmatch '^Agent settings, (Standard|Deep thinking)$' }).Count
+        $checks.RemoveCommand = @($buttons | Where-Object { $_.name -ceq 'Remove command' }).Count
+        $checks.DirectSettings = @($buttons | Where-Object { $_.name -ceq 'Settings trigger' }).Count
+        $checks.Start = @($buttons | Where-Object { $_.name -ceq 'Start generation' }).Count
+    }
     foreach ($item in $checks.GetEnumerator()) { Write-Output ("{0} {1}" -f $item.Key,$item.Value) }
+    if ($modern) {
+        if ($checks.Heading -eq 0 -and $checks.DocumentTitle -eq 1 -and $checks.MediaHeading -eq 1 -and
+            $checks.MediaLink -eq 1 -and $checks.ChatsLink -eq 1 -and $checks.Start -eq 1 -and
+            $edits.Count -eq 1 -and $chat.Count + $direct.Count -eq 1 -and $checks.AgentSettings -eq $chat.Count -and
+            $checks.RemoveCommand -eq $direct.Count -and $checks.DirectSettings -eq $direct.Count -and
+            $checks.Prompt -eq $direct.Count) {
+            Write-Output 'Chats layout detected. Project visibility does not confirm a direct generation mode or price.'
+            return
+        }
+        throw 'Project controls incomplete. No action was taken.'
+    }
     if ($checks.Heading -ne 1 -or ([string]$titles[0].name).Trim() -notmatch '^.{1,160}$' -or $checks.Prompt -ne 1 -or $checks.Buttons -lt 2) {
         throw 'Project controls incomplete. No action was taken.'
     }
@@ -74,7 +104,7 @@ try {
     }
     $w = $selected[0]
     $page = Read-CraftFlowControls 'snapshot' @($w.pid, $w.window, $w.doc, $w.url)
-    Test-CraftFlowProjectControls -Controls @($page.nodes)
+    Test-CraftFlowProjectControls -Controls @($page.nodes) -DocumentTitle $page.documentTitle
     Write-Output 'Selected project controls visible. Check account and cost separately inside Craft Flow.'
 } finally {
     if (-not $process.HasExited) {

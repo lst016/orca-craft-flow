@@ -7,8 +7,8 @@
 | Platform | Setup |
 | --- | --- |
 | [macOS 0.3.6](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.3.6) | [Mac 安装与使用 · Mac quick start](FLOW_QUICKSTART.md). The user must grant Antigravity Accessibility access to control Chrome. Manual import remains available without it. |
-| [macOS 0.4.2 music preview](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.4.2-preview) | Install only when the user requests this preview. Otherwise choose 0.3.6 on Mac. Both use the same plugin folder. Automatic MP3 retrieval is experimental. |
-| [Windows x64 preview 0.4.2](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.4.2-windows-preview) | [Windows 安装与使用 · Windows quick start](WINDOWS_QUICKSTART.md) and [device checks](WINDOWS_VERIFY.md). Use the Windows ZIP under a standard user account. Its native helpers are unsigned. Live sign-in, credit spending and automatic return still need Windows device testing. |
+| [macOS 0.4.3 preview](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.4.3-preview) | Offer this preview for multiple Chrome profiles, the English Chats layout or Flow Music. Otherwise choose 0.3.6 on Mac. Both use the same plugin folder. Automatic MP3 retrieval is experimental. |
+| [Windows x64 preview 0.4.3](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.4.3-windows-preview) | [Windows 安装与使用 · Windows quick start](WINDOWS_QUICKSTART.md) and [device checks](WINDOWS_VERIFY.md). Use the Windows ZIP under a standard user account. Its native helpers are unsigned. First sign-in, credit spending and automatic return still need Windows device testing. |
 
 Use the [release assets](https://github.com/ZSeven-W/craft-flow/releases) for the intended version and platform. Check the asset name and published checksum, when available. Skip the automatically generated source archives for a normal install. If the matching package is missing, report that and keep the current installation intact.
 

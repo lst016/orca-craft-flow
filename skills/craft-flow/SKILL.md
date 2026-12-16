@@ -136,7 +136,7 @@ downloaded file manually without submitting another generation.
 Call `open_studio({ mode: "audio", projectId })` for the intended project.
 
 - **Flow Music** uses separate music credits without an API key. The Mac
-  connection in the 0.4.2 preview is experimental and still needs a full
+  connection in the 0.4.3 preview is experimental and still needs a full
   live plugin test. Never call the app-only `studio_flow_music` from chat.
   Guide the user to **Open Flow Music** in regular Chrome. Leave sign-in and
   optional Google One access to them. With Mac Accessibility access for

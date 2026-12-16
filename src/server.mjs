@@ -2947,7 +2947,7 @@ function summarizeProjectMarkdown(project, svgManifest = null) {
 // ============================================================================
 
 const server = new Server(
-  { name: "craft-flow", version: "0.4.2" },
+  { name: "craft-flow", version: "0.4.3" },
   { capabilities: { tools: {}, resources: {} } }
 );
 

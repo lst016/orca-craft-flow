@@ -6,7 +6,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { sanitizeSvg } from "./svg-dom.mjs";
 import { bgmFilters, resolveBgmTiming } from "./bgm-timing.mjs";
-import { readImageDimensions } from "./png-inspect.mjs";
+import { hasValidPngChunks, readImageDimensions } from "./png-inspect.mjs";
 import {
   getChromeBinaryPath,
   getEnhancedPath,
@@ -887,7 +887,20 @@ export async function rasterizeSvgToPng(svgPath, outPngPath, width = 1280, heigh
     );
     // An abort can reject execFile before Chrome has stopped writing its profile.
     const closed = new Promise((resolve) => capture.child.once("close", resolve));
-    await capture.finally(() => closed);
+    try {
+      await capture.finally(() => closed);
+    } catch (error) {
+      signal?.throwIfAborted();
+      // Chrome 159 on macOS can finish the screenshot, then exit 2 while
+      // shutting down. Recover only the exact file it reported writing.
+      const stderr = String(error.stderr || "");
+      const teardown = stderr.indexOf("Teardown watchdog expired");
+      if (error.code !== 2 || error.killed || error.signal || teardown < 0 ||
+          !fs.existsSync(tmpPng)) throw error;
+      const bytes = fs.readFileSync(tmpPng);
+      if (!stderr.slice(0, teardown).split(/\r?\n/).includes(`${bytes.length} bytes written to file ${tmpPng}`) ||
+          !hasValidPngChunks(bytes, true)) throw error;
+    }
     signal?.throwIfAborted();
 
     const size = readImageDimensions(tmpPng);
