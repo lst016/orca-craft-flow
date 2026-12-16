@@ -242,8 +242,9 @@ function execute(q) {
     press(buttons[0]);
     return {created:true};
   }
-  const chatPrompt=/^Describe your goal, @ to add media, \/ for direct prompting$/;
-  const directPrompt=/^Describe the (image|video)$/;
+  const chatPrompt=/^(?:Describe your goal, @ to add media, \/ for direct prompting|描述您的目标，输入 @ 添加媒体，输入 \/ 直接撰写提示词)$/;
+  const directPrompt=/^(?:Describe the (image|video)|请描述(图片|视频)内容)$/;
+  const directKind=name=>{const m=directPrompt.exec(name);return m[1]||(m[2]==="视频"?"video":"image");};
   const agentMenu=/^Agent settings, (Standard|Deep thinking)$/;
   let boundTitle=ref && ref.title, layout=ref && ref.layout;
   function snapshot(){
@@ -295,17 +296,17 @@ function execute(q) {
        !find("AXButton",/^(Start generation|开始生成)$/i).length)return {welcome:true};
     const headings=find("AXHeading",/.*/);
     const primary=headings.filter(n=>Number(val(n.e,"AXValue"))===1);
-    const chats=find("AXLink",/^Chats$/);
+    const chats=find("AXLink",/^(?:Chats|对话)$/);
     const chat=find("AXTextArea",chatPrompt), direct=find("AXTextArea",directPrompt);
     const modern=!!(chats.length || chat.length || direct.length);
     let title,kind="classic";
     if(modern){
       const caption=/^Google Flow - (.{1,160})$/.exec(val(doc,"AXTitle")||"");
-      if(!caption || primary.length || chats.length!==1 || find("AXLink",/^All media$/).length!==1 ||
-         headings.filter(n=>n.name==="All media" && Number(val(n.e,"AXValue"))===2).length!==1 ||
+      if(!caption || primary.length || chats.length!==1 || find("AXLink",/^(?:All media|所有媒体)$/).length!==1 ||
+         headings.filter(n=>/^(?:All media|所有媒体)$/.test(n.name) && Number(val(n.e,"AXValue"))===2).length!==1 ||
          chat.length+direct.length!==1 || find("AXTextArea",prompt).length)stop("PAGE");
       title=caption[1].trim();
-      kind=chat.length?"chat":directPrompt.exec(direct[0].name)[1];
+      kind=chat.length?"chat":directKind(direct[0].name);
     }else{
       const heading=unique(primary.length ? primary : headings,"PAGE");
       const level=Number(val(heading.e,"AXValue"));
@@ -329,17 +330,17 @@ function execute(q) {
   function actionButton(s,re){return unique(buttons(s,re),"CONTROL").e;}
   function safeMode(s){
     if(s.kind==="classic")return val(s.get("AXCheckBox",/^Flow (?:Agent|智能体)$/i),"AXValue")===0;
-    return s.kind===q.mode && !buttons(s,agentMenu).length && buttons(s,/^Remove command$/).length===1;
+    return s.kind===q.mode && !buttons(s,agentMenu).length && buttons(s,/^(?:Remove command|移除命令)$/).length===1;
   }
   function editor(s,empty) {
     const input=s.get("AXTextArea",s.kind==="classic"?prompt:s.kind==="chat"?chatPrompt:directPrompt);
     const submit=s.get("AXButton",start);
     if(s.kind==="chat"){
       actionButton(s,agentMenu);
-      if(buttons(s,trigger).length || buttons(s,/^Remove command$/).length)stop("CONTROL");
+      if(buttons(s,trigger).length || buttons(s,/^(?:Remove command|移除命令)$/).length)stop("CONTROL");
     }else{
       actionButton(s,trigger);
-      if(s.kind!=="classic" && (buttons(s,agentMenu).length || buttons(s,/^Remove command$/).length!==1))stop("CONTROL");
+      if(s.kind!=="classic" && (buttons(s,agentMenu).length || buttons(s,/^(?:Remove command|移除命令)$/).length!==1))stop("CONTROL");
     }
     if(empty){
       const value=val(input,"AXValue");

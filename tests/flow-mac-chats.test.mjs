@@ -25,12 +25,16 @@ function fixture(){
     windows(...wins){app.AXWindows=array(wins);},
     window:name=>make("AXWindow",name)};
   const tree=()=>{
-    input.AXTitle=s.kind==="chat"?"Describe your goal, @ to add media, / for direct prompting":"Describe the "+s.kind;
+    const zh=!!s.zh;
+    input.AXTitle=zh?(s.kind==="chat"?"描述您的目标，输入 @ 添加媒体，输入 / 直接撰写提示词":"请描述"+(s.kind==="video"?"视频":"图片")+"内容")
+      :s.kind==="chat"?"Describe your goal, @ to add media, / for direct prompting":"Describe the "+s.kind;
+    start.AXTitle=zh?"开始生成":"Start generation";
+    settings.AXTitle=zh?"设置触发器":"Settings trigger";
     start.AXEnabled=!!input.AXValue;
-    const controls=[make("AXLink","All media"),make("AXLink","Chats"),
-      make("AXHeading","All media",{AXValue:2}),make("AXHeading","Yesterday",{AXValue:2}),input,start];
+    const controls=[make("AXLink",zh?"所有媒体":"All media"),make("AXLink",zh?"对话":"Chats"),
+      make("AXHeading",zh?"所有媒体":"All media",{AXValue:2}),make("AXHeading","Yesterday",{AXValue:2}),input,start];
     if(s.kind==="chat")controls.push(button("Agent settings, Standard"));
-    else controls.push(button("Remove command"),settings);
+    else controls.push(button(zh?"移除命令":"Remove command"),settings);
     const video=s.kind==="video";
     if(s.settings){
       controls.push(family,radio("x1"),make("AXLink",s.priceText ?? s.credits+" credits"));
@@ -204,4 +208,18 @@ test("Mac Chats quotes direct modes only, and refuses changed modes before and a
   assert.throws(()=>execute(approved),{code:"INPUT"});
   assert.ok(s.events.includes("write"));
   assert.ok(!s.events.includes("Start generation"));
+});
+
+test("Mac Chats recognizes the Chinese layout labels the same way",()=>{
+  const {s,quote}=fixture();
+  s.zh=true;
+  assert.throws(()=>quote("image"),{code:"DIRECT_IMAGE"});
+  s.kind="image";
+  assert.equal(quote("image").credits,0);
+  s.kind="video";
+  s.credits=8;
+  const expected=quote("video");
+  assert.equal(expected.direct,"video");
+  assert.equal(expected.credits,8);
+  assert.ok(!s.events.includes("write") && !s.events.includes("开始生成"));
 });
