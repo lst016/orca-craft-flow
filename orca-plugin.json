@@ -6,7 +6,9 @@
   "description": "AI-native creative studio: canvas, layers and timeline, plus the Google Flow credit check, in an Orca sidebar panel. Also gives Orca agents the Craft Flow MCP tools.",
   "homepage": "https://github.com/ZSeven-W/craft-flow",
   "license": "MIT",
-  "engines": { "orca": ">=1.4.291" },
+  "engines": {
+    "orca": ">=1.4.291"
+  },
   "execution": "trusted-worker",
   "pluginApi": 1,
   "main": "src/orca/worker.mjs",
@@ -24,9 +26,8 @@
     "mcpServers": [
       {
         "name": "craft-flow",
-        "command": "node",
-        "args": ["dist/server.cjs", "--data-dir=~/.craft-flow"],
-        "env": { "NODE_USE_ENV_PROXY": "1" }
+        "command": "craft-flow-mcp",
+        "args": []
       }
     ]
   }
