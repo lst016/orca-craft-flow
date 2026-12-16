@@ -25893,6 +25893,12 @@ container holding the app. Specify either width or maxWidth, and either height o
       }
       showFailure(message);
     }
+    function duplicateHelp() {
+      return t(
+        "\u68C0\u6D4B\u5230\u540C\u540D\u4F5C\u54C1\uFF0C\u5DF2\u505C\u6B62\u81EA\u52A8\u53D6\u56DE\u3002\u8BF7\u6253\u5F00\u539F\u9879\u76EE\uFF0C\u6309\u753B\u9762\u6838\u5BF9\u5E76\u4E0B\u8F7D\u539F\u4EF6\uFF0C\u518D\u70B9\u300C\u5BFC\u5165\u4F5C\u54C1\u300D\u3002\u65E0\u9700\u91CD\u65B0\u751F\u6210\u3002",
+        "Multiple results have the same name. Automatic import stopped. Open the original project, check the preview, download the original and choose Import media. No need to generate again."
+      );
+    }
     function recover(uncertain = false, reason, verifyImport = false) {
       pauseTracking();
       clearReview();
@@ -25997,6 +26003,10 @@ container holding the app. Specify either width or maxWidth, and either height o
           job.busyCount = 0;
         } catch (error62) {
           if (!current()) return;
+          if (error62.structuredContent?.errorCode === "FLOW_DUPLICATE" || error62.message?.startsWith("[FLOW_DUPLICATE]")) {
+            recover(false, duplicateHelp());
+            return;
+          }
           const busy = error62.structuredContent?.errorCode === "FLOW_TRACK_BUSY" || error62.message?.startsWith("[FLOW_TRACK_BUSY]");
           if (!busy || ++job.busyCount > 12) {
             recover(false, error62.message || t("\u8FDB\u5EA6\u68C0\u67E5\u5DF2\u6682\u505C\u3002\u8BF7\u6838\u5BF9\u539F\u9879\u76EE\uFF0C\u65E0\u9700\u91CD\u65B0\u63D0\u4EA4\u3002", "Progress checks paused. Check the original project without resubmitting."));
@@ -26205,7 +26215,12 @@ container holding the app. Specify either width or maxWidth, and either height o
           failure2 = t("\u8FDE\u63A5\u5DF2\u4E2D\u65AD\u3002\u7EE7\u7EED\u4E0A\u6B21\u9879\u76EE\u540E\u53EF\u91CD\u65B0\u67E5\u4EF7\uFF0C\u63D0\u793A\u8BCD\u5DF2\u4FDD\u7559\u3002", "Connection lost. Reopen the project to check credits. Your prompt is still here.");
           return;
         }
-        const message = error62.message?.replace(/^\[FLOW_[A-Z_]+\]\s*/, "") || t("\u65E0\u6CD5\u8FDE\u63A5 Google Flow\u3002", "Could not reach Google Flow.");
+        const code = error62.structuredContent?.errorCode || error62.message?.match(/^\[(FLOW_[A-Z_]+)\]/)?.[1];
+        const command = code === "FLOW_DIRECT_IMAGE" ? "/image" : code === "FLOW_DIRECT_VIDEO" ? "/video" : "";
+        const message = action === "quote" && command ? t(
+          "\u8BF7\u5728 Chrome \u539F\u9879\u76EE\u7684\u7A7A\u767D\u804A\u5929\u6846\u8F93\u5165 /\uFF0C\u70B9\u9009 " + command + "\u3002\u4E0D\u7528\u53D1\u9001\u6D88\u606F\uFF0C\u56DE\u8FD9\u91CC\u518D\u70B9\u300C\u67E5\u770B\u6240\u9700\u79EF\u5206\u300D\u3002",
+          "In the same Chrome project, type / in the empty chat and choose " + command + ". Leave it unsent, then return here and select Check credits."
+        ) : error62.message?.replace(/^\[FLOW_[A-Z_]+\]\s*/, "") || t("\u65E0\u6CD5\u8FDE\u63A5 Google Flow\u3002", "Could not reach Google Flow.");
         if (action === "quote" && connection.account) {
           await request("status");
           if (version2 === nonce + 1 && host.visible() && projectId === host.project() && !recovering) showFailure(message);
@@ -26256,7 +26271,7 @@ container holding the app. Specify either width or maxWidth, and either height o
       const blocked = !canReview() || disabled ? "disabled" : "";
       const title = review?.title || connection.title;
       const attempted = connection.attempted || review?.attempted;
-      const resumable = canReview() && !attempted && !review?.items.length && connection.canTrack && connection.expires && !expired && connection.recovery && !connection.recovery.uncertain;
+      const resumable = canReview() && !attempted && !review?.blocked && !review?.items.length && connection.canTrack && connection.expires && !expired && connection.recovery && !connection.recovery.uncertain;
       const label = resumable && !review && !openedOriginal ? mode === "image" ? t("\u56FE\u7247\u8FDB\u5EA6\u68C0\u67E5\u5DF2\u6682\u505C", "Image checks paused") : t("\u89C6\u9891\u8FDB\u5EA6\u68C0\u67E5\u5DF2\u6682\u505C", "Video checks paused") : mode === "image" ? t("\u6838\u5BF9\u4E0A\u6B21\u751F\u6210\u7684\u56FE\u7247", "Check your last image") : t("\u6838\u5BF9\u4E0A\u6B21\u751F\u6210\u7684\u89C6\u9891", "Check your last video");
       if (confirmEnd) return `<div class="cf-flow-connect cf-flow-review">
       <strong>${t("\u653E\u5F03\u53D6\u56DE\u8FD9\u6B21\u4F5C\u54C1\uFF1F", "Stop recovery for this result?")}</strong>
@@ -26264,7 +26279,7 @@ container holding the app. Specify either width or maxWidth, and either height o
       <button type="button" class="cf-btn" data-cancel-end-recovery ${disabled}>${t("\u4FDD\u7559\u8BB0\u5F55", "Keep record")}</button>
       <button type="button" class="cf-btn cf-btn-ghost" data-confirm-end-recovery ${disabled}>${t("\u6E05\u9664\u672C\u673A\u8BB0\u5F55", "Clear local record")}</button>
     </div>`;
-      const help = different ? t("\u8BF7\u5207\u56DE\u539F\u6765\u7684\u672C\u5730\u5DE5\u7A0B\uFF0C\u518D\u67E5\u627E\u4F5C\u54C1\u3002\u5982\u679C\u5F53\u65F6\u6CA1\u6709\u672C\u5730\u5DE5\u7A0B\uFF0C\u6216\u5DE5\u7A0B\u5DF2\u5220\u9664\uFF0C\u8BF7\u5230\u539F Flow \u9879\u76EE\u4E0B\u8F7D\u539F\u4EF6\u5E76\u62D6\u5165\u8FD9\u91CC\u3002\u786E\u8BA4\u5BFC\u5165\u540E\u518D\u6E05\u9664\u672C\u673A\u8BB0\u5F55\uFF0C\u65E0\u9700\u91CD\u65B0\u751F\u6210\u3002", "Switch back to the original local project to check for results. If there was no local project or it was deleted, download the original from Flow and drop it here. Verify the import before clearing the local record. Do not generate again.") : tooLate ? t("\u5DF2\u8D85\u8FC7 7 \u5929\uFF0C\u8BF7\u5728 Flow \u539F\u9879\u76EE\u4E2D\u4E0B\u8F7D\u4F5C\u54C1\uFF0C\u518D\u62D6\u5165\u8FD9\u91CC\u3002", "After 7 days, download the result from Flow and drop it here.") : openedOriginal ? t("\u8BF7\u786E\u8BA4 Chrome \u5DF2\u663E\u793A\u539F\u9879\u76EE\u7684\u7D20\u6750\u5E93\uFF0C\u518D\u5237\u65B0\u4F5C\u54C1\u3002", "Once the original project\u2019s library appears in Chrome, refresh results here.") : review?.needsOpen ? t("\u672A\u627E\u5230\u539F\u9879\u76EE\u3002\u8BF7\u6253\u5F00\u539F\u9879\u76EE\uFF0C\u7B49\u7D20\u6750\u5E93\u663E\u793A\u540E\u518D\u5237\u65B0\u3002", "Open the original project, wait for its library, then refresh here.") : review?.pending ? t("Flow \u4ECD\u5728\u751F\u6210\u3002\u7A0D\u540E\u5237\u65B0\u4F5C\u54C1\uFF0C\u65E0\u9700\u91CD\u65B0\u63D0\u4EA4\u3002", "Flow is still working. Refresh later without resubmitting.") : review && !review.items.length ? t("\u6682\u672A\u627E\u5230\u65B0\u4F5C\u54C1\u3002\u7A0D\u540E\u5237\u65B0\uFF0C\u6216\u6253\u5F00\u539F\u9879\u76EE\u6838\u5BF9\u7ED3\u679C\u3002", "No new results found yet. Refresh later or check the original project.") : review ? t("\u8BF7\u6838\u5BF9\u4F5C\u54C1\u6807\u9898\u540E\u518D\u53D6\u56DE\u3002", "Check the title before importing.") : expired ? t("\u5DF2\u8D85\u8FC7 30 \u5206\u949F\uFF0C\u81EA\u52A8\u68C0\u67E5\u5DF2\u7ED3\u675F\u3002\u63D0\u4EA4\u540E 7 \u5929\u5185\u4ECD\u53EF\u67E5\u627E\u4F5C\u54C1\uFF0C\u65E0\u9700\u91CD\u65B0\u751F\u6210\u3002", "The 30-minute automatic check has ended. Find results for 7 days after submission without creating again.") : resumable ? t("\u63D0\u4EA4\u540E 30 \u5206\u949F\u5185\u53EF\u7EE7\u7EED\u81EA\u52A8\u68C0\u67E5\uFF0C7 \u5929\u5185\u53EF\u624B\u52A8\u67E5\u627E\u3002\u4E0D\u4F1A\u91CD\u590D\u6263\u5206\u3002", "Resume automatic checks within 30 minutes or find results manually for 7 days. No new charge.") : t("\u63D0\u4EA4\u540E 7 \u5929\u5185\u53EF\u4EE5\u67E5\u627E\u4F5C\u54C1\u3002\u67E5\u627E\u4E0D\u4F1A\u91CD\u65B0\u751F\u6210\u6216\u6263\u5206\u3002", "Find results for 7 days after submission without creating again or spending credits.");
+      const help = different ? t("\u8BF7\u5207\u56DE\u539F\u6765\u7684\u672C\u5730\u5DE5\u7A0B\uFF0C\u518D\u67E5\u627E\u4F5C\u54C1\u3002\u5982\u679C\u5F53\u65F6\u6CA1\u6709\u672C\u5730\u5DE5\u7A0B\uFF0C\u6216\u5DE5\u7A0B\u5DF2\u5220\u9664\uFF0C\u8BF7\u5230\u539F Flow \u9879\u76EE\u4E0B\u8F7D\u539F\u4EF6\u5E76\u62D6\u5165\u8FD9\u91CC\u3002\u786E\u8BA4\u5BFC\u5165\u540E\u518D\u6E05\u9664\u672C\u673A\u8BB0\u5F55\uFF0C\u65E0\u9700\u91CD\u65B0\u751F\u6210\u3002", "Switch back to the original local project to check for results. If there was no local project or it was deleted, download the original from Flow and drop it here. Verify the import before clearing the local record. Do not generate again.") : tooLate ? t("\u5DF2\u8D85\u8FC7 7 \u5929\uFF0C\u8BF7\u5728 Flow \u539F\u9879\u76EE\u4E2D\u4E0B\u8F7D\u4F5C\u54C1\uFF0C\u518D\u62D6\u5165\u8FD9\u91CC\u3002", "After 7 days, download the result from Flow and drop it here.") : openedOriginal ? t("\u8BF7\u786E\u8BA4 Chrome \u5DF2\u663E\u793A\u539F\u9879\u76EE\u7684\u7D20\u6750\u5E93\uFF0C\u518D\u5237\u65B0\u4F5C\u54C1\u3002", "Once the original project\u2019s library appears in Chrome, refresh results here.") : review?.needsOpen ? t("\u672A\u627E\u5230\u539F\u9879\u76EE\u3002\u8BF7\u6253\u5F00\u539F\u9879\u76EE\uFF0C\u7B49\u7D20\u6750\u5E93\u663E\u793A\u540E\u518D\u5237\u65B0\u3002", "Open the original project, wait for its library, then refresh here.") : review?.pending ? t("Flow \u4ECD\u5728\u751F\u6210\u3002\u7A0D\u540E\u5237\u65B0\u4F5C\u54C1\uFF0C\u65E0\u9700\u91CD\u65B0\u63D0\u4EA4\u3002", "Flow is still working. Refresh later without resubmitting.") : review?.blocked === "duplicate" ? duplicateHelp() : review?.blocked === "filename" ? t("\u5DF2\u770B\u5230\u65B0\u4F5C\u54C1\uFF0C\u4F46\u65E0\u6CD5\u6838\u5BF9\u6587\u4EF6\u540D\u3002\u8BF7\u6253\u5F00\u539F\u9879\u76EE\u4E0B\u8F7D\u539F\u4EF6\uFF0C\u518D\u70B9\u300C\u5BFC\u5165\u4F5C\u54C1\u300D\u3002\u65E0\u9700\u91CD\u65B0\u751F\u6210\u3002", "A new result is visible, but its filename cannot be verified. Download the original from the project and choose Import media. No need to generate again.") : review && !review.items.length ? t("\u6682\u672A\u627E\u5230\u65B0\u4F5C\u54C1\u3002\u7A0D\u540E\u5237\u65B0\uFF0C\u6216\u6253\u5F00\u539F\u9879\u76EE\u6838\u5BF9\u7ED3\u679C\u3002", "No new results found yet. Refresh later or check the original project.") : review ? t("\u8BF7\u6838\u5BF9\u4F5C\u54C1\u6807\u9898\u540E\u518D\u53D6\u56DE\u3002", "Check the title before importing.") : expired ? t("\u5DF2\u8D85\u8FC7 30 \u5206\u949F\uFF0C\u81EA\u52A8\u68C0\u67E5\u5DF2\u7ED3\u675F\u3002\u63D0\u4EA4\u540E 7 \u5929\u5185\u4ECD\u53EF\u67E5\u627E\u4F5C\u54C1\uFF0C\u65E0\u9700\u91CD\u65B0\u751F\u6210\u3002", "The 30-minute automatic check has ended. Find results for 7 days after submission without creating again.") : resumable ? t("\u63D0\u4EA4\u540E 30 \u5206\u949F\u5185\u53EF\u7EE7\u7EED\u81EA\u52A8\u68C0\u67E5\uFF0C7 \u5929\u5185\u53EF\u624B\u52A8\u67E5\u627E\u3002\u4E0D\u4F1A\u91CD\u590D\u6263\u5206\u3002", "Resume automatic checks within 30 minutes or find results manually for 7 days. No new charge.") : t("\u63D0\u4EA4\u540E 7 \u5929\u5185\u53EF\u4EE5\u67E5\u627E\u4F5C\u54C1\u3002\u67E5\u627E\u4E0D\u4F1A\u91CD\u65B0\u751F\u6210\u6216\u6263\u5206\u3002", "Find results for 7 days after submission without creating again or spending credits.");
       const items = different || tooLate || review?.needsOpen ? [] : review?.items || [];
       const selected = items.find((item) => item.index === reviewIndex);
       return `<div class="cf-flow-connect cf-flow-review">
@@ -26409,7 +26424,7 @@ container holding the app. Specify either width or maxWidth, and either height o
           }
         };
         if (resume) resume.onclick = () => {
-          if (!current2() || confirmEnd || !connection.canTrack || connection.attempted || !connection.linkId || !connection.expires || !connection.recovery || connection.recovery.uncertain || connection.recovery.otherProject || host.project() !== draftProject) return;
+          if (!current2() || confirmEnd || review?.blocked || !connection.canTrack || connection.attempted || !connection.linkId || !connection.expires || !connection.recovery || connection.recovery.uncertain || connection.recovery.otherProject || host.project() !== draftProject) return;
           startTracking({ tracking: true, linkId: connection.linkId, mode, expires: connection.expires, stage: "waiting" }, true);
         };
         if (check2) check2.onclick = () => {
@@ -30240,7 +30255,7 @@ Overwriting will replace the matching folder in ~/.craft-flow/workflows/.`
 
   // src/ui/app.ts
   var mockBridge = window.__CRAFT_FLOW_MOCK__ || null;
-  var mcpApp = mockBridge ? null : new l({ name: "Craft Flow", version: "0.4.2" }, {});
+  var mcpApp = mockBridge ? null : new l({ name: "Craft Flow", version: "0.4.4" }, {});
   var state = {
     ready: false,
     canMessage: false,

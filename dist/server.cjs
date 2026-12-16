@@ -1,4 +1,3 @@
-"use strict";
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -27641,12 +27640,11 @@ function readAudioPreviewChunk(file, index, expectedSha = "") {
   }
   const fd = import_node_fs6.default.openSync(file, "r");
   try {
-    let readAt2 = function(start) {
+    let readAt = function(start) {
       const length = Math.min(AUDIO_CHUNK_BYTES, sizeBytes - start);
       if (import_node_fs6.default.readSync(fd, chunk, 0, length, start) !== length) throw new Error("\u97F3\u9891\u5206\u6BB5\u8BFB\u53D6\u4E0D\u5B8C\u6574\u3002");
       return chunk.subarray(0, length);
     };
-    var readAt = readAt2;
     const stat = import_node_fs6.default.fstatSync(fd);
     const sizeBytes = stat.size;
     if (!stat.isFile() || sizeBytes > MAX_AUDIO_PREVIEW_BYTES) throw new Error("\u97F3\u9891\u8BD5\u542C\u4E0A\u9650\u4E3A 64 MiB\u3002");
@@ -27662,7 +27660,7 @@ function readAudioPreviewChunk(file, index, expectedSha = "") {
     let sha256;
     if (index === 0 || expected) {
       const hash2 = import_node_crypto2.default.createHash("sha256");
-      for (let start = 0; start < sizeBytes; start += AUDIO_CHUNK_BYTES) hash2.update(readAt2(start));
+      for (let start = 0; start < sizeBytes; start += AUDIO_CHUNK_BYTES) hash2.update(readAt(start));
       sha256 = hash2.digest("hex");
       if (expected && expected !== sha256) throw new Error("\u97F3\u9891\u7684 SHA-256 \u6458\u8981\u4E0E\u9884\u671F\u4E0D\u7B26\u3002");
     }
@@ -27671,7 +27669,7 @@ function readAudioPreviewChunk(file, index, expectedSha = "") {
       sizeBytes,
       sha256,
       mime: isWav ? "audio/wav" : "audio/mpeg",
-      base64: readAt2(offset).toString("base64")
+      base64: readAt(offset).toString("base64")
     };
   } finally {
     import_node_fs6.default.closeSync(fd);

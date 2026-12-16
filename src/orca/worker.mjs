@@ -41,7 +41,7 @@ class McpStdioClient {
     this.ready = this.request("initialize", {
       protocolVersion: PROTOCOL,
       capabilities: {},
-      clientInfo: { name: "craft-flow-orca-panel", version: "0.4.2" },
+      clientInfo: { name: "craft-flow-orca-panel", version: "0.4.4" },
     }).then(() => this.write({ jsonrpc: "2.0", method: "notifications/initialized" }));
   }
 
