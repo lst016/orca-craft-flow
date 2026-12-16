@@ -66,6 +66,32 @@ if (fs.existsSync(srcPlaza)) {
   fs.cpSync(srcPlaza, dstPlaza, { recursive: true });
 }
 
+// 4. Orca sidebar panel: same UI bundle, but talks to the plugin worker instead of MCP Apps.
+const orcaEntry = path.join(ROOT, "src", "orca", "panel-entry.ts");
+if (fs.existsSync(orcaEntry)) {
+  const orcaDist = path.join(DIST, "orca");
+  fs.mkdirSync(orcaDist, { recursive: true });
+  const orcaBuild = await esbuild.build({
+    entryPoints: [orcaEntry],
+    bundle: true,
+    write: false,
+    platform: "browser",
+    format: "iife",
+    target: "es2022",
+    minify: false,
+    logLevel: "info",
+  });
+  fs.writeFileSync(path.join(orcaDist, "panel.js"), orcaBuild.outputFiles[0].text, "utf8");
+  fs.writeFileSync(path.join(orcaDist, "panel.css"), fs.readFileSync(path.join(ROOT, "src", "ui", "styles.css"), "utf8"), "utf8");
+  fs.writeFileSync(
+    path.join(orcaDist, "panel.html"),
+    htmlShell
+      .replace("<style>/* __CRAFT_FLOW_CSS__ */</style>", '<link rel="stylesheet" href="panel.css" />')
+      .replace("<script>/* __CRAFT_FLOW_JS__ */</script>", '<script src="panel.js"></script>'),
+    "utf8"
+  );
+}
+
 const serverKb = (fs.statSync(path.join(DIST, "server.cjs")).size / 1024).toFixed(1);
 const htmlKb = (fs.statSync(outHtmlPath).size / 1024).toFixed(1);
 console.log(`[craft-flow build] dist/server.cjs (${serverKb} KB) | dist/app.html (${htmlKb} KB) | dist/workflows + dist/plaza copied`);
