@@ -88,7 +88,7 @@ function fixture(modules) {
         q.taskId = q.items.length ? "review-" + ++q.reviews : "";
         if (q.reviewError) return error(q.reviewError, "[FLOW_UNKNOWN] 暂时无法查找");
         return {review:{title:flow.title, items:q.items, taskId:q.taskId, pending:!!q.pending,
-          attempted:!!q.attempted, needsOpen:q.needsOpen}};
+          attempted:!!q.attempted, needsOpen:q.needsOpen, blocked:q.blocked}};
       }
       if (q.attempted || Date.now()>=q.expires) return unexpected("Unexpected automatic action");
       if (action==="macTrack") {

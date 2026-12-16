@@ -10,7 +10,7 @@ import {canonicalProject, macOnboarding} from "./flow-mac-start.mjs";
 import {reviewDeadline, trackingLifetime} from "./flow-receipt.mjs";
 import {accountKey} from "./flow-account-book.mjs";
 import {accountActions,flowAccounts,publicAccount} from "./flow-mac-accounts.mjs";
-import {flowDownloadName, watchFlowOriginal} from "./flow-download.mjs";
+import {flowDownloadName, flowDownloadStem, watchFlowOriginal} from "./flow-download.mjs";
 
 const errors = {
   PERMISSION:"请在 Mac 系统设置的「隐私与安全性 → 辅助功能」中检查 Antigravity 的权限，然后重新检查。",
@@ -28,6 +28,7 @@ const errors = {
   INPUT:"未能核实提示词或报价。请检查官网草稿，未点击生成。",
   COST:"未能核实单份价格或设置，未提交。",
   ITEM:"无法唯一识别本次作品。请在官网查看结果并拖入原件，不要重复生成。",
+  DUPLICATE:"检测到同名作品，已停止自动取回。请打开原项目，按画面核对并下载原件，再点「导入作品」。无需重新生成。",
   ORIGINAL:"未识别到原始尺寸，未选择放大。请手动下载原件后拖入。",
   BUSY:"当前已在处理 Google Flow 请求，请稍候。",
   UNCERTAIN:"无法确认官网是否已接收本次生成。请先查看原项目，不要重复提交。",
@@ -43,7 +44,7 @@ const errors = {
 };
 function fail(code) {
   throw Object.assign(new Error(errors[code]||errors.PAGE),{macCode:code},
-    ["REVIEW","DIRECT_IMAGE","DIRECT_VIDEO"].includes(code) ? {code:"FLOW_"+code} : {});
+    ["REVIEW","DIRECT_IMAGE","DIRECT_VIDEO","DUPLICATE"].includes(code) ? {code:"FLOW_"+code} : {});
 }
 // Both desktop drivers use the same confirmation, recovery and error contract.
 export {fail as failFlow};
@@ -89,16 +90,20 @@ async function openMac(settings,url="https://flow.google.com/",background=false)
     ? ["x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"]
     : [...(background?["-g"]:[]),"-b","com.google.Chrome",...(url?[url]:[])],{timeout:12_000});
 }
-function selectable(items,mode) {
+function libraryEntries(items,mode) {
   const same=items.filter(i=>i.mode===mode);
   const counts=new Map();
   const keys=same.map(({title})=>{
-    try {flowDownloadName(title,mode,true);} catch {return "";}
-    const key=title.normalize("NFC").trim().replace(/ +/g,"_");
+    let key;
+    try {key=flowDownloadStem(title,true);} catch {return "";}
     counts.set(key,(counts.get(key)||0)+1);
     return key;
   });
-  return same.map(({title},index)=>({title,index})).filter(({index})=>counts.get(keys[index])===1);
+  return same.map(({title},index)=>({title,index,
+    blocked:!keys[index]?"filename":counts.get(keys[index])>1?"duplicate":undefined}));
+}
+function selectable(items,mode) {
+  return libraryEntries(items,mode).filter(item=>!item.blocked).map(({title,index})=>({title,index}));
 }
 const first=(items,mode)=>selectable(items,mode).find(item=>item.index===0)?.title||"";
 function view(link,items) {
@@ -129,12 +134,41 @@ function recoveredTitle(job,items) {
 // Manual recovery can list several new titles, but never a pre-existing
 // result or a substitute for one that was already identified or downloaded.
 function reviewChoices(job,items) {
-  const before=new Set(job.beforeHashes);
+  // Count occurrences. An unchanged pair of old twins is not a new result,
+  // but one extra copy of an old title can never be attributed by title.
+  const remaining=new Map();
+  for(const hash of job.beforeHashes)remaining.set(hash,(remaining.get(hash)||0)+1);
   const pinned=job.mediaHash || job.candidateHash;
-  return selectable(items,job.mode).filter(({title})=>{
+  const choices=[];
+  const collisions=new Set();
+  let unsupported=false;
+  for(const entry of libraryEntries(items,job.mode)){
+    const {title,index}=entry;
     const hash=itemHash({mode:job.mode,title});
-    return !before.has(hash) && (!pinned || pinned===hash);
-  });
+    if(pinned && pinned!==hash)continue;
+    const count=remaining.get(hash);
+    if(count){
+      remaining.set(hash,count-1);
+      continue;
+    }
+    if(entry.blocked){
+      if(entry.blocked==="duplicate")collisions.add(hash);
+      else unsupported=true;
+      continue;
+    }
+    choices.push({title,index});
+  }
+  const blocked=choices.length ? undefined : collisions.size ? "duplicate" : unsupported ? "filename" : undefined;
+  return {items:choices,blocked,collisionHash:collisions.size===1 ? [...collisions][0] : undefined};
+}
+function checkDuplicate(job,items,pin) {
+  if(items.length<=job.beforeHashes.length)return;
+  const {blocked,collisionHash}=reviewChoices(job,items);
+  if(blocked==="duplicate"){
+    // A later refresh must not offer an unrelated replacement for this result.
+    if(collisionHash)pin?.(collisionHash);
+    fail("DUPLICATE");
+  }
 }
 function inventoryKey({ref,items}) {
   return digest(JSON.stringify([ref.pid,ref.window,ref.doc,ref.url,ref.title,items.map(itemHash)]));
@@ -352,12 +386,12 @@ export function createMacFlow({run=runMac,open=openMac,watch=watchFlowOriginal,n
     }
     if(result && !Array.isArray(result.items))fail("PAGE");
     const pending=!!result?.pending;
-    const items=result && !pending ? reviewChoices(job,result.items) : [];
+    const {items,blocked}=result && !pending ? reviewChoices(job,result.items) : {items:[]};
     if(!collecting){
       if(items.length)selection={id:randomUUID(),revision,inventory:inventoryKey(result),
         until:Math.min(now()+5*60_000,reviewDeadline(job)),items};
       return {review:{title:result?.ref.title || "",items:items.map(item=>({...item})),taskId:selection?.id || "",
-        pending,attempted:!!job.mediaHash,...(!result?{needsOpen:true}:{})}};
+        pending,attempted:!!job.mediaHash,...(blocked?{blocked}:{}),...(!result?{needsOpen:true}:{})}};
     }
     // The panel choice is one-use and valid only for this exact tab, ordered
     // inventory and receipt revision. Another process may have tried already.
@@ -423,6 +457,7 @@ export function createMacFlow({run=runMac,open=openMac,watch=watchFlowOriginal,n
     try {
       const snap=await read();
       const title=!snap.pending && recoveredTitle(job,snap.items);
+      if(!snap.pending && !title)checkDuplicate(job,snap.items,pin);
       if(importing){
         if(snap.deferred)fail("PENDING");
         if(!title || state.ready!==itemHash({mode:job.mode,title}))fail("ITEM");
@@ -585,6 +620,7 @@ export function createMacFlow({run=runMac,open=openMac,watch=watchFlowOriginal,n
         const result=await locateResult(recovery,signal);
         const {items,pending}=result;
         if(pending)fail("PENDING");
+        checkDuplicate(recovery,items);
         if(!recoveredTitle(recovery,items))fail("PENDING");
         if(now()>=recovery.expires)fail("RESUME");
         const restored=recovery.accountHash ? attach(result,recovery.accountHash) : await connect(result,signal);
@@ -634,7 +670,7 @@ export function createMacFlow({run=runMac,open=openMac,watch=watchFlowOriginal,n
         }catch(error){
           // A second candidate, a changed tab or a replaced result makes
           // automatic attribution unsafe, even after the panel restarts.
-          if(["ITEM","CHANGED"].includes(error.macCode) && now()<recovery.expires){
+          if(["ITEM","CHANGED","DUPLICATE"].includes(error.macCode) && now()<recovery.expires){
             tracker=null;
             delete recovery.tracking;
             persistJob(recovery);
@@ -750,6 +786,10 @@ export function createMacFlow({run=runMac,open=openMac,watch=watchFlowOriginal,n
             if(check.raised)progress(5,100,"Google Flow · 正在后台核对排队进度");
           }
           if(!snapshot.pending){
+            checkDuplicate(recovery,snapshot.items,hash=>{
+              recovery.candidateHash=hash;
+              rememberJob();
+            });
             const added=newItem(submitted.items,mode,snapshot.items,0);
             if(partialTitle && added && added!==partialTitle)fail("ITEM");
             if(added && !recoveredTitle(recovery,snapshot.items)){
@@ -786,7 +826,7 @@ export function createMacFlow({run=runMac,open=openMac,watch=watchFlowOriginal,n
         if(link && ["quote","generate","latest"].includes(action))link.account=undefined;
       }
       if(submittedHere){
-        const message="已点击生成，尚未确认导入。请打开原项目核对结果，不要重复生成。";
+        const message=error.macCode==="DUPLICATE" ? errors.DUPLICATE : "已点击生成，尚未确认导入。请打开原项目核对结果，不要重复生成。";
         throw Object.assign(new Error(message),{code:"FLOW_RECOVER"});
       }
       if(action==="quote" && previous && ["CHANGED","CONNECT","PAGE"].includes(error.macCode)){

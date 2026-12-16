@@ -189,6 +189,23 @@ def verify(browser, uri, fixture, screenshots=False):
     quiet(page, failed)
     page.context.close()
 
+    # A duplicate is terminal for automatic import. Both the live error
+    # and a later manual lookup should point to the existing original.
+    page = load(checkError="FLOW_DUPLICATE", blocked="duplicate")
+    resume(page)
+    expect(page.locator(".cf-flow-review")).to_contain_text("同名作品")
+    calls_after_review = review(page, ["status", "macTrack"])
+    expect(page.locator(".cf-flow-review")).to_contain_text("同名作品")
+    expect(page.locator(".cf-flow-panel [data-flow-pick]")).to_be_enabled()
+    expect(page.locator("[data-review-collect]")).to_have_count(0)
+    manual(page, calls_after_review)
+    for reason, hint in (("duplicate", "same name"), ("filename", "filename cannot be verified")):
+        page = load(locale="en-US", blocked=reason)
+        expected = review(page, ["status"])
+        expect(page.locator(".cf-flow-review")).to_contain_text(hint)
+        expect(page.locator(".cf-flow-panel [data-flow-pick]")).to_be_enabled()
+        manual(page, expected)
+
     for invalid in (dict(stage="unknown"), dict(stage="ready", stale=True), dict(checkError="FLOW_UNKNOWN")):
         page = load(**invalid)
         resume(page)

@@ -1,3 +1,5 @@
+import {flowPriceLabel} from "./flow-price.mjs";
+
 // Normalize Chrome's UI Automation tree only inside a verified Flow document.
 // Localized labels have to identify a unique control. Unrecognized controls,
 // unloaded values or conflicting signals never select an arbitrary fallback.
@@ -156,7 +158,7 @@ export function priceFor(page,mode,model,fail) {
      : selected.filter(n=>mode.test(n.name)).length!==1) ||
      selected.filter(n=>labels.one.test(n.name)).length!==1 ||
      selected.some(n=>/^[×x]\s*\d+$/i.test(n.name) && !labels.one.test(n.name)))fail("COST");
-  const link=page.get("Hyperlink",/^\d+(?:,\d{3})*\s*(?:AI\s*)?(credits?|积分|点数)$/i,"COST");
+  const link=page.get("Hyperlink",flowPriceLabel,"COST");
   const credits=Number(link.name.replace(/\D/g,""));
   const settings=selected.map(n=>n.name).filter(v=>!mode.test(v)&&!labels.one.test(v));
   const aspect=page.find(["Button","ComboBox"],/^(Aspect ratio|宽高比|画幅)[：:]/i);

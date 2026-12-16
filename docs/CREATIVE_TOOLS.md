@@ -7,7 +7,7 @@
 | What you want | Where to start | How usage is counted |
 | --- | --- | --- |
 | Make an image or video with your Google Flow credits | In **Craft Flow**, select **Sign in to Google Flow** or **Google Flow**. Verify the account and project, then choose **Check credits**. | The panel shows a quote before you confirm. Google Flow sets the cost. No API key or Chrome extension is needed for this route. |
-| Make music with [Flow Music](#lyria-4) credits in the Mac 0.4.3 music preview | **Audio → Audio Studio → Flow Music**. Try the Mac connection or import a downloaded track. | Music credits are separate. The site may update the balance after a delay. |
+| Make music with [Flow Music](#lyria-4) credits in the Mac 0.4.4 music preview | **Audio → Audio Studio → Flow Music**. Try the Mac connection or import a downloaded track. | Music credits are separate. The site may update the balance after a delay. |
 | Generate layers, SVGs, music, narration or a video via an API | **Settings** → Gemini API key or Vertex AI. Check the provider, project and billing before running a tool. | Your provider may charge for each request. A single workflow can make several requests. Switching Gmail accounts in the Flow panel leaves these settings unchanged. |
 | Arrange layers, change SVG text or cut existing media | Open existing files in the editor or timeline. | These edits run locally. Rendering and export may need the software listed below. |
 
@@ -15,9 +15,9 @@
 
 <a id="lyria-4"></a>
 
-## Score a clip with Lyria 4 · Mac 0.4.3 music preview
+## Score a clip with Lyria 4 · Mac 0.4.4 music preview
 
-**This section applies to the Mac 0.4.3 music preview. The stable 0.3.6 release uses Lyria 3.5.** Select **Audio** in the sidebar and choose a source in **Audio Studio**.
+**This section applies to the Mac 0.4.4 music preview. The stable 0.3.6 release uses Lyria 3.5.** Select **Audio** in the sidebar and choose a source in **Audio Studio**.
 
 ### Flow Music without an API key
 

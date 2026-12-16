@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="https://github.com/ZSeven-W/craft-flow/releases/download/v0.3.6/Craft-Flow-0.3.6-Mac.zip"><strong>Download Mac 0.3.6 stable ZIP</strong></a> &middot;
-  <a href="https://github.com/ZSeven-W/craft-flow/releases/tag/v0.4.3-preview">Mac 0.4.3 preview</a> &middot;
+  <a href="https://github.com/ZSeven-W/craft-flow/releases/tag/v0.4.4-preview">Mac 0.4.4 preview</a> &middot;
   <a href="https://github.com/ZSeven-W/craft-flow/releases/download/v0.3.6/Craft-Flow-Mac.html">Offline Mac Demo</a> &middot;
   <a href="docs/CREATIVE_TOOLS.md">Creative Tools &amp; Gallery</a> &middot;
   <a href="docs/FLOW_QUICKSTART.md">Mac Setup</a> &middot;
@@ -47,7 +47,7 @@ To create new images or videos with **Google Flow credits**, sign in through reg
 | 🧾 **Check price first, recover safely** | Click **Check credits** to inspect the exact model, aspect ratio and credit quote before spending anything. Resume queued checks within 30 minutes or look for completed work for up to 7 days without resubmitting. |
 | 👤 **Multi-Gmail switching with isolated drafts** | Switch between Gmail accounts right inside the panel (remembers up to 10 recent accounts via masked address and hash). Each account keeps its own prompt draft. |
 | 🧊 **4-Layer RGBA 3D Explode &amp; Live SVG** | Arrange layers, inspect 3D exploded depth, double-click live `<text>` typography in layered SVGs, and trim timelines locally — or connect Gemini API / Vertex AI for automated extraction, 8K alpha upscale and AI edits. |
-| 🎵 **Lyria 4 &amp; Flow Music + Scene Builder** | Try keyless music and experimental MP3 retrieval in the Mac 0.4.3 preview. The separately billed Gemini API also supports Lyria 4 generation and segment edits. |
+| 🎵 **Lyria 4 &amp; Flow Music + Scene Builder** | Try keyless music and experimental MP3 retrieval in the Mac 0.4.4 preview. The separately billed Gemini API also supports Lyria 4 generation and segment edits. |
 | 🧩 **Open Workflow Plaza &amp; SHA-256 Audit** | Ships with 12 creative modules and 8 curated Flow Packs (including Naked-Eye 3D and Native RGBA Stickers). Review external scripts before running them. Craft Flow uses SHA-256 to check whether files in the pack have changed. |
 
 ## Visual Gallery
@@ -106,10 +106,10 @@ Use [Antigravity App 2.34.0 or later](https://antigravity.google/docs/mcp-apps/)
 | Platform | Installer | Before you start |
 | --- | --- | --- |
 | Mac | [Download 0.3.6 ZIP](https://github.com/ZSeven-W/craft-flow/releases/download/v0.3.6/Craft-Flow-0.3.6-Mac.zip) · [Setup and removal](docs/FLOW_QUICKSTART.md) | Connecting Chrome requires Accessibility access for Antigravity. The app can use its bundled Node.js. English or Simplified Chinese works best for Chrome and Flow controls. |
-| Mac preview | [Download 0.4.3 preview ZIP](https://github.com/ZSeven-W/craft-flow/releases/download/v0.4.3-preview/Craft-Flow-0.4.3-Mac-preview.zip) · [Preview notes](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.4.3-preview) | Use this build for Chrome profiles or the new English Chats layout. It also includes Flow Music and Lyria 4. Install only one Mac version at a time. |
-| Windows x64 | [Download 0.4.3 preview ZIP](https://github.com/ZSeven-W/craft-flow/releases/download/v0.4.3-windows-preview/Craft-Flow-0.4.3-Windows-x64-preview.zip) · [Setup](docs/WINDOWS_QUICKSTART.md) · [Checklist](docs/WINDOWS_VERIFY.md) | Both helpers are unsigned. We tested project connection and quotes on Windows 11 with Chrome 158. First sign-in, spending and automatic imports still need testing. If blocked, stop and keep security protections enabled. |
+| Mac preview | [Download 0.4.4 preview ZIP](https://github.com/ZSeven-W/craft-flow/releases/download/v0.4.4-preview/Craft-Flow-0.4.4-Mac-preview.zip) · [Preview notes](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.4.4-preview) | Choose this build for Chinese credit quotes, titles with punctuation, Chrome profiles or the English Chats layout. It also includes Flow Music and Lyria 4. Install only one Mac version at a time. |
+| Windows x64 | [Download 0.4.4 preview ZIP](https://github.com/ZSeven-W/craft-flow/releases/download/v0.4.4-windows-preview/Craft-Flow-0.4.4-Windows-x64-preview.zip) · [Setup](docs/WINDOWS_QUICKSTART.md) · [Checklist](docs/WINDOWS_VERIFY.md) | Both helpers are unsigned. Connection and quotes worked on Windows 11 with Chrome 158 and 159 in 0.4.3. The 0.4.4 fixes need device testing. First sign-in, spending and automatic imports still need testing. If blocked, stop and keep security protections enabled. |
 
-1. Extract the ZIP for your platform. Locate the entire `craft-flow` folder containing `plugin.json`. Before upgrading, finish pending imports and back up the old folder outside the plugins directory. Keep your existing plugin data directory.
+1. Extract the ZIP for your platform. Locate the entire `craft-flow` folder containing `plugin.json`. Wait for active downloads to finish. Back up the old folder outside the plugins directory and keep your data. If a title with punctuation blocked import, keep the recovery record and choose **Find completed work** in the original project within 7 days of submission.
 2. On Mac, press **⇧⌘G** in Finder and paste `~/.gemini/config/plugins/`. On Windows, paste `%USERPROFILE%\.gemini\config\plugins\` into File Explorer. Create any missing folders.
 3. Copy the whole `craft-flow` folder there. Avoid nesting two copies. In Antigravity, open **Plugins → Craft Flow**. Choose **Sign in to Google Flow** in the preview or **Google Flow** in the stable version. The preview also shows **Google Flow** once it recognizes your project. After an upgrade, wait for jobs to finish, restart Craft Flow’s **studio** service and reopen the panel.
 
@@ -135,7 +135,7 @@ Use [Antigravity App 2.34.0 or later](https://antigravity.google/docs/mcp-apps/)
 | Automated layer extraction, SVG generation, Omni API and Lyria 3.5 | Configure a Gemini API key or Vertex AI under **Settings**. These providers bill separately. The chat tool `generate_video` does not use Flow credits. |
 | Arrange layers, edit SVG text or trim existing clips | Local operations. Rendering and export may require FFmpeg or Python. |
 
-**Lyria 4 · Mac 0.4.3 music preview** · In **Audio → Audio Studio → Flow Music** on Mac, connect a signed-in [Flow Music](https://www.flowmusic.app/) chat in Chrome. Review the draft and confirm one send. Music uses separate credits. The cost per request is unknown and the balance may update later. The panel tries to add a single matching MP3 to an empty music track. This experimental workflow still needs end-to-end verification in the plugin. You can also import an MP3 or WAV manually. [See the music guide](docs/CREATIVE_TOOLS.md#lyria-4). The stable 0.3.6 download includes Lyria 3.5.
+**Lyria 4 · Mac 0.4.4 music preview** · In **Audio → Audio Studio → Flow Music** on Mac, connect a signed-in [Flow Music](https://www.flowmusic.app/) chat in Chrome. Review the draft and confirm one send. Music uses separate credits. The cost per request is unknown and the balance may update later. The panel tries to add a single matching MP3 to an empty music track. This experimental workflow still needs end-to-end verification in the plugin. You can also import an MP3 or WAV manually. [See the music guide](docs/CREATIVE_TOOLS.md#lyria-4). The stable 0.3.6 download includes Lyria 3.5.
 
 See [12 creative modules, 8 workflows and examples](docs/CREATIVE_TOOLS.md) and [Build a workflow](docs/FLOW_PACK_AUTHORING.md) for dependencies, gallery outputs and billing. When using Kinetic for local motion, supply a starting image or usable layers. Without them, a prompt may trigger an image API request.
 

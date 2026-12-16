@@ -8,9 +8,9 @@ English instructions are in the “English · Mac quick start” section below.
 
 ## 安装一次
 
-日常使用推荐 [Mac 正式版 0.3.6](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.3.6)。使用多个 Chrome 个人资料、新版英文 Chats 界面，或想试用 Flow Music 和 Lyria 4，请选 [Mac 0.4.3 预览版](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.4.3-preview)。两版使用同一插件目录，请只安装一个版本。
+日常使用推荐 [Mac 正式版 0.3.6](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.3.6)。使用多个 Chrome 个人资料、新版英文 Chats 界面，或想试用 Flow Music 和 Lyria 4，请选 [Mac 0.4.4 预览版](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.4.4-preview)。两版使用同一插件目录，请只安装一个版本。
 
-升级前请先完成取回，把旧的 craft-flow 文件夹移到插件目录以外作为备份，避免合并两个版本。
+升级前请等正在下载的文件完成，把旧的 craft-flow 文件夹移到插件目录外备份，保留数据和本机恢复记录。请勿合并两个版本。
 
 1. 双击 Mac 版 ZIP 解压。找到包含 plugin.json 的 craft-flow 文件夹，保留这个访达窗口。
 2. 在访达按 ⌘N 新开窗口，再按 ⇧⌘G 打开「前往文件夹」。复制下面这一行，粘贴并按回车。
@@ -41,7 +41,7 @@ macOS 的「辅助功能」允许 Antigravity 控制其他应用。Craft Flow �
 
 ## 第一次先查价，不花积分
 
-**新版 Chats 界面（0.4.3 预览版）**　新版目前匹配英文控件。展开侧栏并停在 **All media**。在官网空白框键入 `/`，点选 `/image` 或 `/video`，看到 **Describe the image** 或 **Describe the video** 后回插件查价。不用发送消息。切换类型时，先移除旧的模式标签再选新模式。
+**新版 Chats 界面（0.4.4 预览版）**　新版目前匹配英文控件。展开侧栏并停在 **All media**。在官网空白框键入 `/`，点选 `/image` 或 `/video`，看到 **Describe the image** 或 **Describe the video** 后回插件查价。不用发送消息。切换类型时，先移除旧的模式标签再选新模式。
 
 1. 选「生图」或「生视频」，输入想法，比如「清晨的湖面上漂着一只薄荷色纸船」。
 2. 点「查看所需积分」。查价会选定模型和单份输出，但不会提交任务。只想测试连接，到这里就可以停下。
@@ -50,9 +50,9 @@ macOS 的「辅助功能」允许 Antigravity 控制其他应用。Craft Flow �
 
 **哪些功能另收费？** Google Flow 面板使用当前连接账号的积分。自动拆层、Omni API 和部分工作流使用另行配置的服务，按该服务计费。聊天里的视频工具不使用 Flow 积分。剪辑和导出可能需要 FFmpeg。
 
-## 给短片配乐 · Mac 0.4.3 音乐预览版
+## 给短片配乐 · Mac 0.4.4 音乐预览版
 
-**以下 Lyria 4 功能仅在 Mac 0.4.3 音乐预览版中提供。正式版 0.3.6 仍使用 Lyria 3.5。** 在左侧点 **配音乐** 打开 **音轨工坊**，任选一种方式。
+**以下 Lyria 4 功能仅在 Mac 0.4.4 音乐预览版中提供。正式版 0.3.6 仍使用 Lyria 3.5。** 在左侧点 **配音乐** 打开 **音轨工坊**，任选一种方式。
 
 ### Flow Music · 免 Key
 
@@ -82,6 +82,7 @@ Mac 的自动取回功能仍在实验阶段，尚待插件内全流程实测。�
 以下步骤适用于生图、生视频。配乐请用音轨工坊的 **检查作品**。请先看原工程、官网项目和「下载」文件夹。**不要为了取回作品重复生成。**
 
 - **提交后 30 分钟内**　关闭面板或点「暂停检查」会暂停自动检查。回到同一个本地工程，打开 Google Flow。若看到「继续检查并自动取回」，点它即可继续。
+- **0.4.4 预览版**　若旧版漏掉了带「。」等标点的作品，保留本机记录，升级后在原工程点「查找已生成的作品」。若提示同名，请点「打开原项目」，按画面核对后下载原件，再点「导入作品」。无需重新生成。
 - **提交后 7 天内**　暂停、自动检查到期、插件服务重启或取回失败后，可在原工程点「查找已生成的作品」。需要能访问原账号和原项目。查找不扣积分，不会重新生成或自动下载。
 - **找回原件**　若还在排队，可稍后再查。项目已关闭时，点「打开原项目」，等素材库加载后回插件点「刷新作品」。核对标题和类型，选中要取回的结果，再点「取回原图」或「取回原片」。
 - **手动导入**　官网界面变化、标题重名、下载位置不同或超过 7 天，都可能影响取回。可从官网下载原件，拖入面板或点「导入作品」。支持 PNG、JPEG、WebP 图片（最大 6 MB）和 MP4 视频（最大 128 MB）。
@@ -116,9 +117,9 @@ Use your own Google Flow credits to create images and videos in Craft Flow. You�
 
 ### Install once
 
-Choose [Mac 0.3.6 stable](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.3.6) for everyday use or the [Mac 0.4.3 preview](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.4.3-preview) for multiple Chrome profiles, the new English Chats layout, Flow Music or Lyria 4. Both use the same folder. Install only one version at a time.
+Choose [Mac 0.3.6 stable](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.3.6) for everyday use or the [Mac 0.4.4 preview](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.4.4-preview) for multiple Chrome profiles, the new English Chats layout, Flow Music or Lyria 4. Both use the same folder. Install only one version at a time.
 
-If upgrading, finish any pending imports and move the old craft-flow folder outside the plugins directory as a backup. Avoid merging versions.
+Wait for active downloads to finish. Back up the old craft-flow folder outside the plugins directory and keep your data and recovery records. Keep the two versions separate.
 
 1. Unzip the Mac download and locate the craft-flow folder containing plugin.json.
 2. Open a second Finder window. Press Shift–Command–G, paste this line and press Return.
@@ -147,7 +148,7 @@ Check your email, project and balance. If the balance is missing, choose **Check
 
 ### Start with a free price check
 
-**Chats layout (0.4.3 preview)** — Keep the English sidebar expanded on **All media**. In the empty web composer, type `/` and click `/image` or `/video`. Return to Craft Flow without sending. To switch, remove the old command first.
+**Chats layout (0.4.4 preview)** — Keep the English sidebar expanded on **All media**. In the empty web composer, type `/` and click `/image` or `/video`. Return to Craft Flow without sending. To switch, remove the old command first.
 
 1. Select **Image** or **Video** and enter a prompt such as “A mint-green paper boat drifting on a lake at dawn.”
 2. Choose **Check credits**. This selects the model and a single output. You can stop here without submitting a job or spending credits.
@@ -156,9 +157,9 @@ Check your email, project and balance. If the balance is missing, choose **Check
 
 **Other costs** — Automated layer extraction, Omni API and some workflows use separately billed services. The chat video tool does not use Flow credits. Editing or exporting may require FFmpeg.
 
-### Add a soundtrack · Mac 0.4.3 music preview
+### Add a soundtrack · Mac 0.4.4 music preview
 
-**The Lyria 4 controls below are in the Mac 0.4.3 music preview. The stable 0.3.6 release uses Lyria 3.5.** Select **Audio** to open **Audio Studio**.
+**The Lyria 4 controls below are in the Mac 0.4.4 music preview. The stable 0.3.6 release uses Lyria 3.5.** Select **Audio** to open **Audio Studio**.
 
 #### Flow Music · no API key
 
@@ -186,6 +187,7 @@ Finish any pending import first. Choose **Switch account**. Keep each account’
 These steps apply to images and videos. For music, use **Check track** in Audio Studio. Check your local project, the Flow website and Downloads first. **Never generate again to recover a download.**
 
 - **Within 30 minutes of submission**, return to the same local project and choose **Resume and import** if offered. Closing the panel or choosing **Pause checks** pauses tracking.
+- **0.4.4 preview** · If an earlier version missed a title containing punctuation, keep the local record and choose **Find completed work** in the original project after upgrading. For duplicate names, choose **Open original project**, check the preview, download the right original and choose **Import media**. No need to generate again.
 - **Within 7 days of submission**, choose **Find completed work** after a pause, timeout, service restart or failed import. You need the original account and project. Searching spends no credits and never submits or downloads anything.
 - **To retrieve an original**, choose **Open original project** if it is closed. Once the library loads, select **Refresh results**. If still queued, check later. Verify the title and type, select the result and choose **Import original image** or **Import original video**.
 - **For manual import**, download from Flow and drag into the panel or choose **Import media**. This also works after 7 days or if site changes, duplicate titles or a custom download folder prevent retrieval. PNG, JPEG and WebP files up to 6 MB and MP4 files up to 128 MB are supported.

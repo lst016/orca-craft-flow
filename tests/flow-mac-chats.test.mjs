@@ -33,7 +33,7 @@ function fixture(){
     else controls.push(button("Remove command"),settings);
     const video=s.kind==="video";
     if(s.settings){
-      controls.push(family,radio("x1"),make("AXLink",s.credits+" credits"));
+      controls.push(family,radio("x1"),make("AXLink",s.priceText ?? s.credits+" credits"));
       if(video)controls.push(radio("16:9"),radio("360p 360p generates faster at lower resolution"),make("AXStaticText","",{AXValue:"8 Sec"}));
       else controls.push(button("Aspect ratio: 16:9"),radio("2k"));
       if(s.menu)controls.push(make("AXMenuItem",video?"Omni 1.2 Flash":"🍌 Nano Banana 3"));
@@ -167,6 +167,23 @@ test("Mac Chats binds the document instead of the date and never writes to a cha
   assert.throws(()=>quote("image"),{code:"CHANGED"});
   assert.deepEqual(s.events,[]);
 });
+test("Mac reads localized single-output costs and stops on malformed or changed prices",()=>{
+  for(const [label,amount] of [["0 个点数",0],["24 个点数",24],["8 個點數",8],["1,024 個 AI 積分",1024],["8 个积分",8],
+    ["0 个 Google Flow 点数"],["1,02 点数"],["24 个点数 / 月"],["8-24 个点数"],["9007199254740992 credits"]]){
+    const {s,ref,quote,execute}=fixture();
+    s.kind=amount===0?"image":"video";
+    s.priceText=label;
+    if(amount===undefined)assert.throws(()=>quote(s.kind),{code:"COST"});
+    else{
+      const expected=quote(s.kind);
+      assert.equal(expected.credits,amount);
+      s.priceText=(amount+1)+" 个点数";
+      assert.throws(()=>execute({op:"submit",ref,mode:s.kind,expected,prompt:"Lake",before:[],expires:Date.now()+60000}));
+    }
+    assert.ok(!s.events.includes("write") && !s.events.includes("Start generation"));
+  }
+});
+
 test("Mac Chats quotes direct modes only, and refuses changed modes before and after typing",()=>{
   const {s,ref,quote,execute}=fixture();
   s.kind="image";

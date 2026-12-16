@@ -1,3 +1,5 @@
+import {flowPriceLabel} from "./flow-price.mjs";
+
 export const macScript = String.raw`// JavaScript for Automation. Sent as a constant to macOS osascript. The request
 // arrives separately on stdin. No Apple Events, browser scripting or keystrokes.
 ObjC.import("AppKit");
@@ -530,8 +532,9 @@ function execute(q) {
     if(!modeSelected(s)||!selected(s,one)||s.find("AXMenuItem",/.*/).length ||
        s.radio.some(v=>/^[×x]\s*\d+$/i.test(v) && !one.test(v)) ||
        (direct && s.find("AXRadioButton",/^(Image|Video|图片|图像|视频)$/i).length))stop("COST");
-    const link=unique(s.find("AXLink",/^\d+(?:,\d{3})*\s*(?:AI\s*)?(credits?|积分|点数)$/i),"COST");
+    const link=unique(s.find("AXLink",${flowPriceLabel}),"COST");
     const credits=Number(link.name.replace(/[^\d]/g,""));
+    if(!Number.isSafeInteger(credits))stop("COST");
     const settings=s.radio.filter(v=>!one.test(v)&&!mode.test(v));
     const aspect=buttons(s,/^(Aspect ratio|宽高比|画幅)[：:]/i);
     if(aspect.length)settings.push(unique(aspect).name.split(/[：:]\s*/).slice(1).join(":"));

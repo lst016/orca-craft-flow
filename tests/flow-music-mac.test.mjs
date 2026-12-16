@@ -50,6 +50,16 @@ test("Draft binds a single empty composer and verifies the new text without clic
   assert.equal(events.filter(s => s === "draft").length, 1);
 });
 
+test("Music account menu recognizes both Chinese counters without guessing between balances",async()=>{
+  const {request,account,events}=fixture();
+  account.children[1].name="12,345 个点数";
+  account.children[2].name="12345 個積分";
+  assert.equal((await request({op:"inspect"})).credits,12345);
+  account.children[2].name="12346 個點數";
+  assert.equal((await request({op:"inspect"})).credits,null);
+  assert.ok(!events.includes("draft"));
+});
+
 test("Unknown balance and ambiguous model are never inferred from prompts or library results", async () => {
   const {request, account, model, events} = fixture();
   account.children[0].name = "avatar AnotherArtist MEMBER";

@@ -33080,12 +33080,16 @@ var LIMIT = 128 * 1024 * 1024;
 var MUSIC_LIMIT = 64 * 1024 * 1024;
 var unavailable = "\u65E0\u6CD5\u786E\u8BA4\u8FD9\u6B21\u4E0B\u8F7D\u7684\u539F\u4EF6\u3002\u8BF7\u5C06\u5B98\u7F51\u4E0B\u8F7D\u7684\u56FE\u7247\u6216 MP4 \u62D6\u5165\u63D2\u4EF6\uFF0C\u65E0\u9700\u91CD\u65B0\u751F\u6210\u3002";
 var musicUnavailable = "\u65E0\u6CD5\u786E\u8BA4\u8FD9\u6B21\u4E0B\u8F7D\u7684\u914D\u4E50\u3002\u8BF7\u5C06\u4E0B\u8F7D\u7684 MP3 \u6216 WAV \u5BFC\u5165\u97F3\u8F68\u5DE5\u574A\uFF0C\u65E0\u9700\u91CD\u65B0\u751F\u6210\u3002";
-function flowDownloadName(title, mode = "video", tile = false) {
+function flowDownloadStem(title, tile = false) {
   const clipped = tile && typeof title === "string" && /^.{32}…$/u.test(title);
-  if (typeof title !== "string" || !/^[\p{L}\p{N}][\p{L}\p{M}\p{N} _-]{0,159}$/u.test(clipped ? title.slice(0, -1) : title)) {
+  const text = clipped ? title.slice(0, -1) : title;
+  if (typeof text !== "string" || !/^[\p{L}\p{N}“‘「『《【（('][\p{L}\p{M}\p{N} _.,!;、。，！？；：“”‘’「」『』《》【】（）()'&+·—–-]{0,159}$/u.test(text) || !/[\p{L}\p{N}]/u.test(text)) {
     throw new Error("\u65E0\u6CD5\u5339\u914D\u8FD9\u4EF6\u4F5C\u54C1\u7684\u6587\u4EF6\u540D\u3002\u8BF7\u4E0B\u8F7D\u539F\u4EF6\u540E\u624B\u52A8\u5BFC\u5165\u3002");
   }
-  const prefix = title.normalize("NFC").trim().replace(/ +/g, "_") + "_";
+  return title.normalize("NFC").trim().replace(/ +/g, "_");
+}
+function flowDownloadName(title, mode = "video", tile = false) {
+  const prefix = flowDownloadStem(title, tile) + "_";
   return (name) => {
     if (typeof name !== "string") return false;
     const normalized = name.normalize("NFC");
@@ -33390,6 +33394,9 @@ var import_node_util5 = require("node:util");
 var import_node_fs18 = __toESM(require("node:fs"), 1);
 var import_node_os10 = __toESM(require("node:os"), 1);
 var import_node_path17 = __toESM(require("node:path"), 1);
+
+// src/engines/flow-price.mjs
+var flowPriceLabel = /^(?:\d{1,3}(?:,\d{3})+|\d+)\s*(?:(?:AI\s*)?credits?|(?:[个個]\s*)?(?:AI\s*)?(?:积分|積分|点数|點數))$/i;
 
 // src/engines/flow-mac-ui.mjs
 var macScript = String.raw`// JavaScript for Automation. Sent as a constant to macOS osascript. The request
@@ -33924,8 +33931,9 @@ function execute(q) {
     if(!modeSelected(s)||!selected(s,one)||s.find("AXMenuItem",/.*/).length ||
        s.radio.some(v=>/^[×x]\s*\d+$/i.test(v) && !one.test(v)) ||
        (direct && s.find("AXRadioButton",/^(Image|Video|图片|图像|视频)$/i).length))stop("COST");
-    const link=unique(s.find("AXLink",/^\d+(?:,\d{3})*\s*(?:AI\s*)?(credits?|积分|点数)$/i),"COST");
+    const link=unique(s.find("AXLink",${flowPriceLabel}),"COST");
     const credits=Number(link.name.replace(/[^\d]/g,""));
+    if(!Number.isSafeInteger(credits))stop("COST");
     const settings=s.radio.filter(v=>!one.test(v)&&!mode.test(v));
     const aspect=buttons(s,/^(Aspect ratio|宽高比|画幅)[：:]/i);
     if(aspect.length)settings.push(unique(aspect).name.split(/[：:]\s*/).slice(1).join(":"));
@@ -34529,6 +34537,7 @@ var errors2 = {
   INPUT: "\u672A\u80FD\u6838\u5B9E\u63D0\u793A\u8BCD\u6216\u62A5\u4EF7\u3002\u8BF7\u68C0\u67E5\u5B98\u7F51\u8349\u7A3F\uFF0C\u672A\u70B9\u51FB\u751F\u6210\u3002",
   COST: "\u672A\u80FD\u6838\u5B9E\u5355\u4EFD\u4EF7\u683C\u6216\u8BBE\u7F6E\uFF0C\u672A\u63D0\u4EA4\u3002",
   ITEM: "\u65E0\u6CD5\u552F\u4E00\u8BC6\u522B\u672C\u6B21\u4F5C\u54C1\u3002\u8BF7\u5728\u5B98\u7F51\u67E5\u770B\u7ED3\u679C\u5E76\u62D6\u5165\u539F\u4EF6\uFF0C\u4E0D\u8981\u91CD\u590D\u751F\u6210\u3002",
+  DUPLICATE: "\u68C0\u6D4B\u5230\u540C\u540D\u4F5C\u54C1\uFF0C\u5DF2\u505C\u6B62\u81EA\u52A8\u53D6\u56DE\u3002\u8BF7\u6253\u5F00\u539F\u9879\u76EE\uFF0C\u6309\u753B\u9762\u6838\u5BF9\u5E76\u4E0B\u8F7D\u539F\u4EF6\uFF0C\u518D\u70B9\u300C\u5BFC\u5165\u4F5C\u54C1\u300D\u3002\u65E0\u9700\u91CD\u65B0\u751F\u6210\u3002",
   ORIGINAL: "\u672A\u8BC6\u522B\u5230\u539F\u59CB\u5C3A\u5BF8\uFF0C\u672A\u9009\u62E9\u653E\u5927\u3002\u8BF7\u624B\u52A8\u4E0B\u8F7D\u539F\u4EF6\u540E\u62D6\u5165\u3002",
   BUSY: "\u5F53\u524D\u5DF2\u5728\u5904\u7406 Google Flow \u8BF7\u6C42\uFF0C\u8BF7\u7A0D\u5019\u3002",
   UNCERTAIN: "\u65E0\u6CD5\u786E\u8BA4\u5B98\u7F51\u662F\u5426\u5DF2\u63A5\u6536\u672C\u6B21\u751F\u6210\u3002\u8BF7\u5148\u67E5\u770B\u539F\u9879\u76EE\uFF0C\u4E0D\u8981\u91CD\u590D\u63D0\u4EA4\u3002",
@@ -34546,7 +34555,7 @@ function fail2(code) {
   throw Object.assign(
     new Error(errors2[code] || errors2.PAGE),
     { macCode: code },
-    ["REVIEW", "DIRECT_IMAGE", "DIRECT_VIDEO"].includes(code) ? { code: "FLOW_" + code } : {}
+    ["REVIEW", "DIRECT_IMAGE", "DIRECT_VIDEO", "DUPLICATE"].includes(code) ? { code: "FLOW_" + code } : {}
   );
 }
 var digest2 = (text) => (0, import_node_crypto11.createHash)("sha256").update(text).digest("hex");
@@ -34595,20 +34604,27 @@ async function openMac(settings, url = "https://flow.google.com/", background = 
   if (url && url !== "https://flow.google.com/" && !canonicalProject(url)) fail2("CHANGED");
   await (0, import_node_util5.promisify)(import_node_child_process9.execFile)("/usr/bin/open", settings ? ["x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"] : [...background ? ["-g"] : [], "-b", "com.google.Chrome", ...url ? [url] : []], { timeout: 12e3 });
 }
-function selectable(items, mode) {
+function libraryEntries(items, mode) {
   const same3 = items.filter((i) => i.mode === mode);
   const counts = /* @__PURE__ */ new Map();
   const keys = same3.map(({ title }) => {
+    let key;
     try {
-      flowDownloadName(title, mode, true);
+      key = flowDownloadStem(title, true);
     } catch {
       return "";
     }
-    const key = title.normalize("NFC").trim().replace(/ +/g, "_");
     counts.set(key, (counts.get(key) || 0) + 1);
     return key;
   });
-  return same3.map(({ title }, index) => ({ title, index })).filter(({ index }) => counts.get(keys[index]) === 1);
+  return same3.map(({ title }, index) => ({
+    title,
+    index,
+    blocked: !keys[index] ? "filename" : counts.get(keys[index]) > 1 ? "duplicate" : void 0
+  }));
+}
+function selectable(items, mode) {
+  return libraryEntries(items, mode).filter((item) => !item.blocked).map(({ title, index }) => ({ title, index }));
 }
 var first = (items, mode) => selectable(items, mode).find((item) => item.index === 0)?.title || "";
 function view(link, items) {
@@ -34644,12 +34660,38 @@ function recoveredTitle(job, items) {
   return remaining.length === job.beforeHashes.length && remaining.every((v, index) => v === job.beforeHashes[index]) ? title : "";
 }
 function reviewChoices(job, items) {
-  const before = new Set(job.beforeHashes);
+  const remaining = /* @__PURE__ */ new Map();
+  for (const hash2 of job.beforeHashes) remaining.set(hash2, (remaining.get(hash2) || 0) + 1);
   const pinned = job.mediaHash || job.candidateHash;
-  return selectable(items, job.mode).filter(({ title }) => {
+  const choices = [];
+  const collisions = /* @__PURE__ */ new Set();
+  let unsupported = false;
+  for (const entry of libraryEntries(items, job.mode)) {
+    const { title, index } = entry;
     const hash2 = itemHash({ mode: job.mode, title });
-    return !before.has(hash2) && (!pinned || pinned === hash2);
-  });
+    if (pinned && pinned !== hash2) continue;
+    const count = remaining.get(hash2);
+    if (count) {
+      remaining.set(hash2, count - 1);
+      continue;
+    }
+    if (entry.blocked) {
+      if (entry.blocked === "duplicate") collisions.add(hash2);
+      else unsupported = true;
+      continue;
+    }
+    choices.push({ title, index });
+  }
+  const blocked = choices.length ? void 0 : collisions.size ? "duplicate" : unsupported ? "filename" : void 0;
+  return { items: choices, blocked, collisionHash: collisions.size === 1 ? [...collisions][0] : void 0 };
+}
+function checkDuplicate(job, items, pin) {
+  if (items.length <= job.beforeHashes.length) return;
+  const { blocked, collisionHash } = reviewChoices(job, items);
+  if (blocked === "duplicate") {
+    if (collisionHash) pin?.(collisionHash);
+    fail2("DUPLICATE");
+  }
 }
 function inventoryKey({ ref, items }) {
   return digest2(JSON.stringify([ref.pid, ref.window, ref.doc, ref.url, ref.title, items.map(itemHash)]));
@@ -34881,7 +34923,7 @@ function createMacFlow({ run = runMac, open: open2 = openMac, watch = watchFlowO
     }
     if (result && !Array.isArray(result.items)) fail2("PAGE");
     const pending = !!result?.pending;
-    const items = result && !pending ? reviewChoices(job, result.items) : [];
+    const { items, blocked } = result && !pending ? reviewChoices(job, result.items) : { items: [] };
     if (!collecting) {
       if (items.length) selection = {
         id: (0, import_node_crypto11.randomUUID)(),
@@ -34896,6 +34938,7 @@ function createMacFlow({ run = runMac, open: open2 = openMac, watch = watchFlowO
         taskId: selection?.id || "",
         pending,
         attempted: !!job.mediaHash,
+        ...blocked ? { blocked } : {},
         ...!result ? { needsOpen: true } : {}
       } };
     }
@@ -34958,6 +35001,7 @@ function createMacFlow({ run = runMac, open: open2 = openMac, watch = watchFlowO
     try {
       const snap = await read();
       const title = !snap.pending && recoveredTitle(job, snap.items);
+      if (!snap.pending && !title) checkDuplicate(job, snap.items, pin);
       if (importing) {
         if (snap.deferred) fail2("PENDING");
         if (!title || state.ready !== itemHash({ mode: job.mode, title })) fail2("ITEM");
@@ -35127,6 +35171,7 @@ function createMacFlow({ run = runMac, open: open2 = openMac, watch = watchFlowO
         const result = await locateResult(recovery, signal);
         const { items, pending } = result;
         if (pending) fail2("PENDING");
+        checkDuplicate(recovery, items);
         if (!recoveredTitle(recovery, items)) fail2("PENDING");
         if (now() >= recovery.expires) fail2("RESUME");
         const restored = recovery.accountHash ? attach(result, recovery.accountHash) : await connect(result, signal);
@@ -35177,7 +35222,7 @@ function createMacFlow({ run = runMac, open: open2 = openMac, watch = watchFlowO
         try {
           observation = await observe(recovery, signal, action === "macImport");
         } catch (error2) {
-          if (["ITEM", "CHANGED"].includes(error2.macCode) && now() < recovery.expires) {
+          if (["ITEM", "CHANGED", "DUPLICATE"].includes(error2.macCode) && now() < recovery.expires) {
             tracker = null;
             delete recovery.tracking;
             persistJob(recovery);
@@ -35315,6 +35360,10 @@ function createMacFlow({ run = runMac, open: open2 = openMac, watch = watchFlowO
             if (check.raised) progress(5, 100, "Google Flow \xB7 \u6B63\u5728\u540E\u53F0\u6838\u5BF9\u6392\u961F\u8FDB\u5EA6");
           }
           if (!snapshot.pending) {
+            checkDuplicate(recovery, snapshot.items, (hash2) => {
+              recovery.candidateHash = hash2;
+              rememberJob();
+            });
             const added = newItem(submitted.items, mode, snapshot.items, 0);
             if (partialTitle && added && added !== partialTitle) fail2("ITEM");
             if (added && !recoveredTitle(recovery, snapshot.items)) {
@@ -35349,7 +35398,7 @@ function createMacFlow({ run = runMac, open: open2 = openMac, watch = watchFlowO
         if (link && ["quote", "generate", "latest"].includes(action)) link.account = void 0;
       }
       if (submittedHere) {
-        const message2 = "\u5DF2\u70B9\u51FB\u751F\u6210\uFF0C\u5C1A\u672A\u786E\u8BA4\u5BFC\u5165\u3002\u8BF7\u6253\u5F00\u539F\u9879\u76EE\u6838\u5BF9\u7ED3\u679C\uFF0C\u4E0D\u8981\u91CD\u590D\u751F\u6210\u3002";
+        const message2 = error2.macCode === "DUPLICATE" ? errors2.DUPLICATE : "\u5DF2\u70B9\u51FB\u751F\u6210\uFF0C\u5C1A\u672A\u786E\u8BA4\u5BFC\u5165\u3002\u8BF7\u6253\u5F00\u539F\u9879\u76EE\u6838\u5BF9\u7ED3\u679C\uFF0C\u4E0D\u8981\u91CD\u590D\u751F\u6210\u3002";
         throw Object.assign(new Error(message2), { code: "FLOW_RECOVER" });
       }
       if (action === "quote" && previous && ["CHANGED", "CONNECT", "PAGE"].includes(error2.macCode)) {
@@ -35703,7 +35752,7 @@ function priceFor(page, mode, model, fail4) {
   const direct = page.layout === "chats";
   const modes = page.find("RadioButton", /^(Image|Video|图片|图像|视频)$/i);
   if (page.menu || (direct ? modes.length || composer(page, fail4).kind !== (model === "Omni 1.2 Flash" ? "video" : "image") : selected.filter((n) => mode.test(n.name)).length !== 1) || selected.filter((n) => labels.one.test(n.name)).length !== 1 || selected.some((n) => /^[×x]\s*\d+$/i.test(n.name) && !labels.one.test(n.name))) fail4("COST");
-  const link = page.get("Hyperlink", /^\d+(?:,\d{3})*\s*(?:AI\s*)?(credits?|积分|点数)$/i, "COST");
+  const link = page.get("Hyperlink", flowPriceLabel, "COST");
   const credits = Number(link.name.replace(/\D/g, ""));
   const settings = selected.map((n) => n.name).filter((v) => !mode.test(v) && !labels.one.test(v));
   const aspect = page.find(["Button", "ComboBox"], /^(Aspect ratio|宽高比|画幅)[：:]/i);
@@ -37091,7 +37140,7 @@ function musicSession(q, ui) {
     const amounts = [], tiers = [];
     for (const row of inner) {
       if (row.role !== "AXLink" && row.role !== "AXMenuItem") continue;
-      const amount = /^(\d{1,3}(?:,\d{3})+|\d+)\s*(?:credits?|积分|点数|點數)$/i.exec(row.label);
+      const amount = /^(\d{1,3}(?:,\d{3})+|\d+)\s*(?:credits?|(?:[个個]\s*)?(?:积分|積分|点数|點數))$/i.exec(row.label);
       if (amount) amounts.push({ role: row.role, value: Number(amount[1].replace(/,/g, "")) });
       const plan = /^(?:avatar\s+)?(\S+)\s+(MEMBER|PLUS|STARTER|FREE)$/i.exec(row.label);
       if (plan) tiers.push({ role: row.role, value: plan[1] === profile2 ? plan[2].toUpperCase() : null });
@@ -40717,7 +40766,7 @@ function summarizeProjectMarkdown(project, svgManifest = null) {
   return lines.join("\n");
 }
 var server = new Server(
-  { name: "craft-flow", version: "0.4.3" },
+  { name: "craft-flow", version: "0.4.4" },
   { capabilities: { tools: {}, resources: {} } }
 );
 server.setRequestHandler(ListResourcesRequestSchema, async () => ({

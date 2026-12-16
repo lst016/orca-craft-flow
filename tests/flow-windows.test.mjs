@@ -87,7 +87,7 @@ function fixture(t) {
         add("resolution","RadioButton","720p",{selected:true});
         add("duration","Text","8 Sec");
       }
-      add("cost","Hyperlink",s.price+" credits");
+      add("cost","Hyperlink",s.priceText ?? s.price+" credits");
       if(s.extraCost)add("cost2","Hyperlink","1 credit");
       if(s.family){
         add("wrongModel","MenuItem","Unrelated");
@@ -369,7 +369,7 @@ for(const mode of ["image","video"])test(`Windows UIA ${mode} goes from panel qu
   const {s,actions,run}=fixture(t);
   if(mode==="image")s.agentRole="Button";
   s.price=mode==="image"?0:8;
-  const result={mode,title:"Blue boat"};
+  const result={mode,title:mode==="image"?"请绘制一幅拿破仑生平的信息图。":"A blue boat, at dawn."};
   let watched,imports=0;
   const service=createMacFlow({run,now,sleep,book:{list:()=>[],remember(){}},
     watch:(title,file,opts)=>{
@@ -413,6 +413,30 @@ for(const mode of ["image","video"])test(`Windows UIA ${mode} goes from panel qu
   assert.deepEqual(actions.slice(-3),["tile0","download","original"]);
   await assert.rejects(send("generate",approved));
   assert.equal(actions.filter(id=>id==="submit").length,1);
+});
+
+test("Windows localized quote requires exactly one price and rechecks it on submission",async t=>{
+  for(const [label,amount] of [["0 个点数",0],["24 个点数",24],["8 個點數",8],["8 个 AI 积分",8],["1,024 個積分",1024],
+    ["0 个 Google Flow 点数"],["8 至 24 个点数"],["1,02 积分"],["24 个点数/月"],["9007199254740992 credits"]]){
+    const {s,run,connect,actions}=fixture(t);
+    s.zh=true;
+    s.priceText=label;
+    const mode=amount===0?"image":"video";
+    const ref=await connect();
+    const check={op:"quote",mode,ref,expectedEmail:email};
+    if(amount===undefined)await assert.rejects(run(check),{macCode:"COST"});
+    else{
+      const {account,...expected}=await run(check);
+      assert.equal(expected.credits,amount);
+      s.priceText=(amount+1)+" 个点数";
+      await assert.rejects(run({...check,op:"submit",expected,prompt,before:[],expires:now()+120_000}));
+    }
+    assert.ok(!actions.includes("input") && !actions.includes("submit"));
+  }
+  const {s,prepare}=fixture(t);
+  s.priceText="0 个点数";
+  s.extraCost=true;
+  await assert.rejects(prepare(),{macCode:"COST"});
 });
 
 test("Windows UIA rejects changed approval inputs before writing a prompt",async t=>{

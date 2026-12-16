@@ -8,14 +8,22 @@ const unavailable = "无法确认这次下载的原件。请将官网下载的�
 const musicUnavailable = "无法确认这次下载的配乐。请将下载的 MP3 或 WAV 导入音轨工坊，无需重新生成。";
 
 // Match only the observed Flow naming convention. No path, URL or wildcard from the page.
-export function flowDownloadName(title, mode = "video", tile = false) {
+export function flowDownloadStem(title, tile = false) {
   // Flow keeps the literal ellipsis in a clipped tile's downloaded filename.
   // Require all 32 displayed characters and the ellipsis, never a prefix match.
   const clipped = tile && typeof title === "string" && /^.{32}…$/u.test(title);
-  if (typeof title !== "string" || !/^[\p{L}\p{N}][\p{L}\p{M}\p{N} _-]{0,159}$/u.test(clipped ? title.slice(0,-1) : title)) {
+  // Flow keeps punctuation such as the final 。 in the literal filename.
+  // Limit this to portable punctuation. Never remove characters to get a match.
+  const text = clipped ? title.slice(0,-1) : title;
+  if (typeof text !== "string" || !/^[\p{L}\p{N}“‘「『《【（('][\p{L}\p{M}\p{N} _.,!;、。，！？；：“”‘’「」『』《》【】（）()'&+·—–-]{0,159}$/u.test(text) ||
+      !/[\p{L}\p{N}]/u.test(text)) {
     throw new Error("无法匹配这件作品的文件名。请下载原件后手动导入。");
   }
-  const prefix = title.normalize("NFC").trim().replace(/ +/g, "_") + "_";
+  return title.normalize("NFC").trim().replace(/ +/g, "_");
+}
+
+export function flowDownloadName(title, mode = "video", tile = false) {
+  const prefix = flowDownloadStem(title, tile) + "_";
   return name => {
     if (typeof name !== "string") return false;
     const normalized = name.normalize("NFC");

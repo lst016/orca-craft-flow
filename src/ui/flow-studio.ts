@@ -7,6 +7,7 @@ export type Mode = "image" | "video";
 type LibraryItem = {index:number; title:string};
 type FlowReview = {
   title:string; items:LibraryItem[]; taskId:string; pending:boolean; attempted:boolean; needsOpen?:boolean;
+  blocked?:"duplicate" | "filename";
 };
 type FlowTracking = {
   tracking:true; linkId:string; mode:Mode; expires:number;
@@ -374,6 +375,10 @@ export function flowStudioPanel(host: FlowHost) {
     }
     showFailure(message);
   }
+  function duplicateHelp() {
+    return t("检测到同名作品，已停止自动取回。请打开原项目，按画面核对并下载原件，再点「导入作品」。无需重新生成。",
+      "Multiple results have the same name. Automatic import stopped. Open the original project, check the preview, download the original and choose Import media. No need to generate again.");
+  }
   function recover(uncertain = false, reason?: string, verifyImport = false) {
     pauseTracking();
     clearReview();
@@ -475,6 +480,10 @@ export function flowStudioPanel(host: FlowHost) {
         job.busyCount = 0;
       } catch (error: any) {
         if (!current()) return;
+        if (error.structuredContent?.errorCode === "FLOW_DUPLICATE" || error.message?.startsWith("[FLOW_DUPLICATE]")) {
+          recover(false, duplicateHelp());
+          return;
+        }
         const busy = error.structuredContent?.errorCode === "FLOW_TRACK_BUSY" || error.message?.startsWith("[FLOW_TRACK_BUSY]");
         // A previous process can leave a lock for 60s. Only retry a busy
         // progress read, never a submission or an import.
@@ -740,7 +749,7 @@ export function flowStudioPanel(host: FlowHost) {
     const blocked = !canReview() || disabled ? "disabled" : "";
     const title = review?.title || connection.title;
     const attempted = connection.attempted || review?.attempted;
-    const resumable = canReview() && !attempted && !review?.items.length && connection.canTrack && connection.expires && !expired &&
+    const resumable = canReview() && !attempted && !review?.blocked && !review?.items.length && connection.canTrack && connection.expires && !expired &&
       connection.recovery && !connection.recovery.uncertain;
     const label = resumable && !review && !openedOriginal
       ? (mode==="image" ? t("图片进度检查已暂停","Image checks paused") : t("视频进度检查已暂停","Video checks paused"))
@@ -756,6 +765,8 @@ export function flowStudioPanel(host: FlowHost) {
       : openedOriginal ? t("请确认 Chrome 已显示原项目的素材库，再刷新作品。","Once the original project’s library appears in Chrome, refresh results here.")
       : review?.needsOpen ? t("未找到原项目。请打开原项目，等素材库显示后再刷新。","Open the original project, wait for its library, then refresh here.")
       : review?.pending ? t("Flow 仍在生成。稍后刷新作品，无需重新提交。","Flow is still working. Refresh later without resubmitting.")
+      : review?.blocked === "duplicate" ? duplicateHelp()
+      : review?.blocked === "filename" ? t("已看到新作品，但无法核对文件名。请打开原项目下载原件，再点「导入作品」。无需重新生成。","A new result is visible, but its filename cannot be verified. Download the original from the project and choose Import media. No need to generate again.")
       : review && !review.items.length ? t("暂未找到新作品。稍后刷新，或打开原项目核对结果。","No new results found yet. Refresh later or check the original project.")
       : review ? t("请核对作品标题后再取回。","Check the title before importing.")
       : expired ? t("已超过 30 分钟，自动检查已结束。提交后 7 天内仍可查找作品，无需重新生成。","The 30-minute automatic check has ended. Find results for 7 days after submission without creating again.")
@@ -912,7 +923,7 @@ export function flowStudioPanel(host: FlowHost) {
       const discard = document.querySelector<HTMLButtonElement>("[data-confirm-end-recovery]");
       if (pause) pause.onclick = () => { if (version === nonce) { pauseTracking(); host.redraw(); } };
       if (resume) resume.onclick = () => {
-        if (!current() || confirmEnd || !connection.canTrack || connection.attempted || !connection.linkId || !connection.expires || !connection.recovery ||
+        if (!current() || confirmEnd || review?.blocked || !connection.canTrack || connection.attempted || !connection.linkId || !connection.expires || !connection.recovery ||
             connection.recovery.uncertain || connection.recovery.otherProject || host.project() !== draftProject) return;
         startTracking({tracking:true, linkId:connection.linkId, mode, expires:connection.expires, stage:"waiting"}, true);
       };

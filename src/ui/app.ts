@@ -207,7 +207,7 @@ interface MockBridge {
 // ============================================================================
 
 const mockBridge: MockBridge | null = (window as any).__CRAFT_FLOW_MOCK__ || null;
-const mcpApp = mockBridge ? null : new App({ name: "Craft Flow", version: "0.4.3" }, {});
+const mcpApp = mockBridge ? null : new App({ name: "Craft Flow", version: "0.4.4" }, {});
 
 const state = {
   ready: false,
