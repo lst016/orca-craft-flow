@@ -1,10 +1,10 @@
 {
   "manifestVersion": 2,
-  "id": "craft-flow",
-  "name": "Craft Flow",
-  "version": "0.4.4",
-  "description": "AI-native creative studio: canvas, layers and timeline, plus the Google Flow credit check, in an Orca sidebar panel. Also gives Orca agents the Craft Flow MCP tools.",
-  "homepage": "https://github.com/ZSeven-W/craft-flow",
+  "id": "craft-flow-orca",
+  "name": "Craft Flow for Orca",
+  "version": "0.4.40",
+  "description": "Unofficial Orca port of ZSeven-W/craft-flow: AI-native creative studio (canvas, layers, timeline and the Google Flow credit check) in an Orca sidebar panel, plus the Craft Flow MCP tools for Orca agents.",
+  "homepage": "https://github.com/lst016/orca-craft-flow",
   "license": "MIT",
   "engines": {
     "orca": ">=1.4.291"

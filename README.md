@@ -31,6 +31,18 @@
 </p>
 <p align="center"><sub>The paper boat was created in Google Flow. The account and credit quote shown here are examples.</sub></p>
 
+## Orca plugin (unofficial port)
+
+**Craft Flow for Orca** is an unofficial port of [ZSeven-W/craft-flow](https://github.com/ZSeven-W/craft-flow) to the [Orca](https://github.com/stablyai/orca) IDE plugin system. The studio, MCP tools and Google Flow credit check all come from the upstream project; this fork only adds the Orca sidebar panel and worker (`orca-plugin.json`, `src/orca/`). It is not made or endorsed by the upstream authors or by Stably. Released under the same MIT license. Version `0.4.40` is based on upstream `0.4.4`; the Orca plugin has its own version line, so it does not collide with upstream tags.
+
+Install: `orca plugin install lst016/orca-craft-flow` (approve the permissions Orca lists), or find it in the community plugin list. Then:
+
+1. Open the **Craft Flow** panel in the Orca sidebar. The first start writes a small launcher, `craft-flow-mcp`, to `~/.local/bin` (`craft-flow-mcp.cmd` in `%USERPROFILE%\.local\bin` on Windows). It points at the installed copy of the plugin. It never replaces a launcher it did not write, and it is rewritten after every plugin update.
+2. Make sure that folder is on the `PATH` Orca starts agents with. Orca does not expand variables in MCP server settings, so the plugin refers to the server by this command name.
+3. Restart your agent session (or reload its MCP servers) once. The `craft-flow` MCP tools then work in every workspace.
+
+Notes: projects live in `~/.craft-flow` (set `CRAFT_FLOW_DATA_DIR` to change it). The plugin opens no network port. Agents talk to the server over stdio only. If the panel was never opened (so the launcher does not exist yet), run `node scripts/install-orca-shim.mjs` from the plugin folder.
+
 ## Why Craft Flow
 
 **You and your AI assistant edit the same project.** Once you have a paper boat image and a video, try asking Antigravity for a rough cut.

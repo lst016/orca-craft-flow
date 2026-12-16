@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { ensureShim } from "./shim.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SERVER = path.join(ROOT, "dist", "server.cjs");
@@ -109,6 +110,15 @@ function getClient(log) {
 }
 
 export default function activate(orca) {
+  // Agents start the MCP server through the `craft-flow-mcp` command; make sure it exists and
+  // points at this installed copy (see shim.mjs).
+  try {
+    const r = ensureShim({ root: ROOT, binDir: process.env.CRAFT_FLOW_BIN_DIR?.trim() || undefined, dataDir: process.env.CRAFT_FLOW_DATA_DIR?.trim() ? DATA_DIR : "" });
+    if (r.skipped) orca.log(`[shim] ${r.target}: ${r.skipped}`);
+    else if (r.changed) orca.log(`[shim] wrote ${r.target} -> ${r.server}`);
+  } catch (error) {
+    orca.log(`[shim] could not write craft-flow-mcp: ${error.message}`);
+  }
   orca.panels.handle("tool.call", async (input, { signal }) => {
     const name = typeof input?.name === "string" ? input.name : "";
     if (!name) throw Object.assign(new Error("tool name is required"), { code: "invalid_params" });
