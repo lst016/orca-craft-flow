@@ -683,6 +683,80 @@ test("A covered, clipped tile survives a long service outage and imports one exa
   for(const action of ["submit","watch","download","save"])assert.equal(f.events.filter(op=>op===action).length,1);
 });
 
+test("A punctuation title can resume and import once, including manual recovery of an older pinned receipt",async t=>{
+  for(const manual of [false,true]){
+    const title="请绘制一幅拿破仑生平的信息图。";
+    const f=fixture(t,"image",{title,name:title+"_3463d7ba.jpg"});
+    const {generate,recover}=await f.prepare();
+    await f.request({...generate,trackInPanel:true});
+    f.state.items=f.after;
+    const complete={items:f.after,pending:0};
+    const track={...recover,action:"macTrack"};
+    f.state.waits=[complete,complete,complete,complete,complete];
+    assert.equal((await f.request(track)).stage,"ready");
+    if(manual){
+      // Before 0.4.4 an invalid title could already have been pinned when
+      // tracking stopped. Reuse the stored hash, never require a new job.
+      const receipt=f.read();
+      assert.ok(receipt.candidateHash);
+      delete receipt.tracking;
+      fs.writeFileSync(f.file,JSON.stringify(receipt));
+      f.state.now+=24*60*60_000;
+      const next=f.restart().request;
+      const inspect={...recover,action:"macReview"};
+      const {review}=await next(inspect);
+      assert.deepEqual(review.items,[{title,index:0}]);
+      assert.equal(await next(choose(inspect,review)),"image");
+    }else{
+      const next=f.restart().request;
+      assert.equal((await next(track)).stage,"ready");
+      assert.equal(await next({...recover,action:"macImport"}),"image");
+    }
+    assert.equal(f.read(),null);
+    for(const op of ["submit","download","save"])assert.equal(f.events.filter(v=>v===op).length,1);
+  }
+});
+
+test("Completed duplicates stop tracking, remain explained after restart and cannot be replaced",async t=>{
+  for(const [mode,title] of [["image","Blue boat"],["image","Blue_boat"],["video","Old lake"]]){
+    const f=await panelJob(t,mode);
+    const {track,request,state,restart,events}=f;
+    const inspect={...track,action:"macReview"};
+    state.items=[{title,mode},...before];
+    state.waits=[{items:state.items,pending:1},{items:state.items,pending:0}];
+    assert.equal((await request(track)).stage,"rendering");
+    await assert.rejects(request(track),{macCode:"DUPLICATE",code:"FLOW_DUPLICATE"});
+    await checkStopped(f);
+    state.now+=24*60*60_000;
+    const next=restart().request;
+    const {review}=await next(inspect);
+    assert.equal(review.blocked,"duplicate");
+    assert.deepEqual(review.items,[]);
+    assert.equal(review.taskId,"");
+    state.items=[{title:"Different result",mode},...before];
+    assert.deepEqual((await next(inspect)).review.items,[]);
+    assert.equal(events.filter(v=>v==="submit").length,1);
+    assert.ok(!events.includes("watch") && !events.includes("download"));
+  }
+});
+
+test("Only extra copies count as collisions and unsupported names have their own recovery hint",async t=>{
+  const f=fixture(t,"image");
+  const originals=[before[0],...before];
+  f.state.items=originals;
+  f.state.submit=()=>({submitted:true,items:originals});
+  const {generate,recover}=await f.prepare();
+  await f.request({...generate,trackInPanel:true});
+  const inspect={...recover,action:"macReview"};
+  assert.equal((await f.request(inspect)).review.blocked,undefined);
+  f.state.items=[{mode:"image",title:"Moon/sun"},...originals];
+  assert.equal((await f.request(inspect)).review.blocked,"filename");
+  f.state.items=[{mode:"video",title:"Blue boat"},...originals];
+  assert.equal((await f.request(inspect)).review.blocked,undefined);
+  f.state.items=[before[0],...originals];
+  assert.equal((await f.request(inspect)).review.blocked,"duplicate");
+});
+
 async function lateJob(t,mode="image"){
   const f=await panelJob(t,mode);
   const reviewUntil=f.state.now+reviewLifetime;

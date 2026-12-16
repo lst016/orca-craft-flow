@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 test("headless SVG renders isolate Chrome and reject a zero exit with no new screenshot", {
   skip: process.platform === "win32",
-}, async () => {
+}, async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "cf-render-test-"));
   const previousChrome = process.env.CRAFT_FLOW_CHROME_PATH;
   try {
@@ -38,6 +38,29 @@ printf '%s\\n' "$@" > "$0.args"
       profiles.add(profile);
     }
     assert.equal(profiles.size, 2);
+    await t.test("only a verified new PNG survives a Chrome teardown watchdog failure", async () => {
+      const image = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAFAAAABQCAIAAAABc2X6AAAAKklEQVR4nO3BAQ0AAADCoPdPbQ43oAAAAAAAAAAAAAAAAAAAAAAAAODXAEtQAAGPJpE5AAAAAElFTkSuQmCC", "base64");
+      fs.writeFileSync(chrome, `#!/bin/sh
+for arg in "$@"; do
+  case "$arg" in --screenshot=*) dest="\${arg#--screenshot=}" ;; esac
+done
+cp "$0.png" "$dest"
+printf '%s bytes written to file %s\\n' "$(wc -c < "$dest" | tr -d ' ')" "$dest" >&2
+cat "$0.error" >&2
+exit 2
+`);
+      fs.writeFileSync(chrome + ".png", image);
+      fs.writeFileSync(chrome + ".error", "Unexpected error");
+      await assert.rejects(rasterizeSvgToPng(svg, png, 80, 80), { code: 2 });
+      fs.writeFileSync(chrome + ".error", "Teardown watchdog expired; recording dump and terminating.");
+      await assert.rejects(rasterizeSvgToPng(svg, png, 80, 64), /未生成有效/);
+      fs.writeFileSync(chrome + ".png", image.subarray(0, -12));
+      await assert.rejects(rasterizeSvgToPng(svg, png, 80, 80), { code: 2 });
+      assert.equal(fs.readFileSync(png, "utf8"), "previous export");
+      fs.writeFileSync(chrome + ".png", image);
+      await rasterizeSvgToPng(svg, png, 80, 80);
+      assert.deepEqual(fs.readFileSync(png), image);
+    });
   } finally {
     if (previousChrome === undefined) delete process.env.CRAFT_FLOW_CHROME_PATH;
     else process.env.CRAFT_FLOW_CHROME_PATH = previousChrome;

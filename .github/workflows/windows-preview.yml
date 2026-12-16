@@ -50,3 +50,40 @@ jobs:
               if ($_.Exception.Message -ne 'Project controls incomplete. No action was taken.') { throw }
             }
           }
+          # Older public previews have no Chats support and can still be checked.
+          if ((Get-Command Test-CraftFlowProjectControls).Parameters.ContainsKey('DocumentTitle')) {
+            $library = @(
+              @{role='Hyperlink'; name='All media'}
+              @{role='Hyperlink'; name='Chats'}
+              @{heading=$true; headingLevel=2; name='All media'}
+              $date
+              @{role='Button'; name='Start generation'}
+            )
+            $chat = @(
+              @{role='Edit'; name='Describe your goal, @ to add media, / for direct prompting'; empty=$true}
+              @{role='Button'; name='Agent settings, Standard'}
+            )
+            $caption = 'Google Flow - Project'
+            Test-CraftFlowProjectControls -Controls ($library + $chat) -DocumentTitle $caption
+            foreach ($kind in @('image','video')) {
+              $direct = @(
+                @{role='Edit'; name="Describe the $kind"; value=''}
+                @{role='Button'; name='Remove command'}
+                @{role='Button'; name='Settings trigger'}
+              )
+              Test-CraftFlowProjectControls -Controls ($library + $direct) -DocumentTitle $caption
+              foreach ($invalid in @(
+                @{Controls=($library + $direct); DocumentTitle='Yesterday'}
+                @{Controls=($library + $chat + $direct); DocumentTitle=$caption}
+                @{Controls=($library + $direct + @($project)); DocumentTitle=$caption}
+                @{Controls=($library + @($direct[0],$direct[2])); DocumentTitle=$caption}
+              )) {
+                try {
+                  Test-CraftFlowProjectControls @invalid
+                  throw 'Accepted ambiguous Chats controls'
+                } catch {
+                  if ($_.Exception.Message -ne 'Project controls incomplete. No action was taken.') { throw }
+                }
+              }
+            }
+          }

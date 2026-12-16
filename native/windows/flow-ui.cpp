@@ -426,7 +426,14 @@ const char *controlName(int type) {
     default: return "Custom";
   }
 }
+bool chatLabel(const wstring &label) {
+  return label == L"Describe your goal, @ to add media, / for direct prompting";
+}
+bool directLabel(const wstring &label) {
+  return label == L"Describe the image" || label == L"Describe the video";
+}
 bool promptLabel(const wstring &label) {
+  if (directLabel(label)) return true;
   if (!_wcsicmp(label.c_str(), L"What do you want to create?")) return true;
   if (label.size() < 2 || (label.back() != L'?' && label.back() != L'？')) return false;
   const wstring body = label.substr(0, label.size()-1);
@@ -466,6 +473,9 @@ struct Node {
   bool prompt() const {
     return (type == UIA_EditControlTypeId || aria == L"textbox") && promptLabel(name);
   }
+  bool chat() const {
+    return (type == UIA_EditControlTypeId || aria == L"textbox") && chatLabel(name);
+  }
   bool same(const Node &other) const {
     return id == other.id && parent == other.parent && name == other.name && type == other.type && aria == other.aria;
   }
@@ -485,6 +495,10 @@ struct Node {
     }
     wstring value;
     if (prompt() && promptValue(el.p, value)) out += ",\"value\":" + quote(value);
+    // Never return chat contents or treat a chat as an editable generation prompt.
+    if (chat() && promptValue(el.p, value))
+      out += string(",\"empty\":") + boolean(value.find_first_not_of(L"\r\n\u200b\ufeff") == wstring::npos) +
+        ",\"slash\":" + boolean(value == L"/");
     return out + "}";
   }
 };
@@ -504,13 +518,13 @@ struct Snapshot {
       e->get_CachedAriaRole(&aria.p);
       Node n{e,cachedId(e.p),parent,type,name.str(),aria.str(),enabled != FALSE};
       if (type == UIA_DocumentControlTypeId) return;
-      if (n.prompt()) {
+      if (n.prompt() || n.chat()) {
         if (route(doc.url) != Route::Project) return;
       } else if (type == UIA_EditControlTypeId ||
                  n.aria == L"textbox" || n.aria == L"searchbox") return;
       require(nodes.emplace(n.id, n).second);
       order.push_back(n.id);
-      if (n.prompt() || type == UIA_TextControlTypeId || type == UIA_ImageControlTypeId ||
+      if (n.prompt() || n.chat() || type == UIA_TextControlTypeId || type == UIA_ImageControlTypeId ||
           type == UIA_ButtonControlTypeId || type == UIA_RadioButtonControlTypeId ||
           type == UIA_CheckBoxControlTypeId || type == UIA_MenuItemControlTypeId ||
           type == UIA_HyperlinkControlTypeId || type == UIA_ComboBoxControlTypeId) return;
@@ -518,7 +532,16 @@ struct Snapshot {
     });
   }
   string json() const {
-    string out = "{\"nodes\":[";
+    string out = "{";
+    // The new sidebar uses an editable project name. Use the verified web
+    // document's accessible title, never a window caption or arbitrary edit.
+    Bstr caption;
+    if (route(doc.url) == Route::Project && SUCCEEDED(doc.element->get_CurrentName(&caption.p))) {
+      const auto title = caption.str();
+      if (title.size() <= 340 && title.compare(0, 14, L"Google Flow - ") == 0)
+        out += "\"documentTitle\":" + quote(title) + ",";
+    }
+    out += "\"nodes\":[";
     for (auto &id : order) {
       if (out.back() != '[') out += ',';
       out += nodes.at(id).json();
@@ -615,6 +638,10 @@ struct Provider {
   Desktop desktop;
   Snapshot last{};
   Document edited{};
+  Document commandDoc{};
+  string commandInput;
+  bool commandAttempted = false;
+  wstring inputLabel;
   string inputId;
   wstring prompt;
   bool submitted = false;
@@ -669,6 +696,67 @@ struct Provider {
     const auto &node = fresh.nodes.at(id);
     require(node.same(prior.nodes.at(id)) && node.enabled, "CHANGED");
     const auto scope = route(fresh.doc.url);
+    if (verb == L"removeCommand") {
+      require(scope == Route::Project && inputId.empty() && node.name == L"Remove command" &&
+              (node.type == UIA_ButtonControlTypeId || node.aria == L"button"), "CONTROL");
+      int found = 0;
+      for (const auto &pair : fresh.nodes) {
+        const auto &box = pair.second;
+        if (box.chat() || box.name == L"Clear prompt" || (generateButton(box.name) && box.enabled)) fail("DRAFT");
+        if (!box.prompt()) continue;
+        wstring current;
+        require(directLabel(box.name) && promptValue(box.el.p,current) &&
+                current.find_first_not_of(L"\r\n\u200b\ufeff") == wstring::npos, "DRAFT");
+        ++found;
+      }
+      require(found == 1, "CONTROL");
+      verifyControl(node);
+      invoke(node);
+      return;
+    }
+    // A chat is never a generation prompt. Only open the slash picker and
+    // undo our own single slash if Chrome did not expose the command list.
+    if (verb == L"commands" || verb == L"resetCommands") {
+      const bool opening = verb == L"commands";
+      require(scope == Route::Project && node.chat() && inputId.empty(), "CONTROL");
+      if (opening) require(commandInput.empty() && !commandAttempted, "CHANGED");
+      else require(commandDoc.same(fresh.doc) && commandInput == id, "CHANGED");
+      auto value = pattern<IUIAutomationValuePattern>(node.el.p, UIA_ValuePatternId, IID_IUIAutomationValuePattern);
+      BOOL readOnly = TRUE;
+      wstring previous;
+      require(value && SUCCEEDED(value->get_CurrentIsReadOnly(&readOnly)) && !readOnly &&
+              promptValue(node.el.p, previous) &&
+              (opening ? previous.find_first_not_of(L"\r\n\u200b\ufeff") == wstring::npos : previous == L"/"), "DRAFT");
+      verifyControl(node);
+      Bstr entry;
+      entry.p = SysAllocString(opening ? L"/" : L"");
+      require(entry.p != nullptr, "CONTROL");
+      check(value->SetValue(entry.p), "CONTROL");
+      commandInput = opening ? id : "";
+      commandDoc = fresh.doc;
+      return;
+    }
+    if (verb == L"chooseCommand") {
+      require(scope == Route::Project && !commandAttempted && commandDoc.same(fresh.doc) && fresh.nodes.count(commandInput) &&
+              fresh.nodes.count(node.parent) && fresh.nodes.at(node.parent).name == L"Commands" &&
+              (node.type == UIA_ListItemControlTypeId || node.aria == L"option") &&
+              equalAny(node.name, {L"/image Generate an image directly", L"/video Generate a video directly"}), "CONTROL");
+      const auto &box = fresh.nodes.at(commandInput);
+      wstring current;
+      require(box.chat() && promptValue(box.el.p,current) && current == L"/", "CHANGED");
+      verifyControl(node);
+      // Chrome may expose SelectionItem on an option but only highlight it.
+      // Activate the verified command once. Keep the input binding solely
+      // to allow undoing our slash if the direct editor never appears.
+      commandAttempted = true;
+      auto press = pattern<IUIAutomationInvokePattern>(node.el.p, UIA_InvokePatternId, IID_IUIAutomationInvokePattern);
+      if (press) { check(press->Invoke(), "CONTROL"); return; }
+      auto legacy = pattern<IUIAutomationLegacyIAccessiblePattern>(node.el.p,
+        UIA_LegacyIAccessiblePatternId, IID_IUIAutomationLegacyIAccessiblePattern);
+      require(bool(legacy), "CONTROL");
+      check(legacy->DoDefaultAction(), "CONTROL");
+      return;
+    }
     if (verb == L"set") {
       require(scope == Route::Project && node.prompt() && inputId.empty() && !text.empty() && text.size() <= 5000, "INPUT");
       auto value = pattern<IUIAutomationValuePattern>(node.el.p, UIA_ValuePatternId, IID_IUIAutomationValuePattern);
@@ -683,6 +771,7 @@ struct Provider {
       check(value->SetValue(entry.p), "INPUT");
       edited = fresh.doc;
       inputId = node.id;
+      inputLabel = node.name;
       prompt = text;
       return;
     }
@@ -707,7 +796,7 @@ struct Provider {
       wstring value;
       require(!submitted && !inputId.empty() && edited.same(fresh.doc) && fresh.nodes.count(inputId), "INPUT");
       const auto &editor = fresh.nodes.at(inputId);
-      require(editor.prompt() && promptValue(editor.el.p, value) && value == prompt, "INPUT");
+      require(editor.prompt() && editor.name == inputLabel && promptValue(editor.el.p, value) && value == prompt, "INPUT");
       submitted = true;
     }
     verifyControl(node);

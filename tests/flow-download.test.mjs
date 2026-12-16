@@ -33,6 +33,29 @@ test("Match only Flow's exact title and filename suffix",()=>{
   assert.ok(flowDownloadName("湖上小船")("湖上小船_45f7b2d1.mp4"));
 });
 
+test("Flow preserves punctuation literally, including the full stop from issue #5",()=>{
+  for(const text of ["请绘制一幅拿破仑生平的信息图。","“你好，世界！”","《纸船》：清晨、傍晚？","A red, blue boat.","It's calm (dawn)!","Cafe\u0301 — lake."]){
+    const stem=text.normalize("NFC").replaceAll(" ","_");
+    for(const [mode,ext] of [["image","jpg"],["video","mp4"]]){
+      const matches=flowDownloadName(text,mode,true);
+      assert.ok(matches(stem+"_3463d7ba."+ext));
+      assert.ok(matches(stem+"_3463d7ba (1)."+ext));
+      for(const wrong of [stem.slice(0,-1),stem+"!",stem+"extra","../"+stem,stem+"/file"]){
+        assert.equal(matches(wrong+"_3463d7ba."+ext),false);
+      }
+      assert.equal(matches(stem+"_3463d7ba."+ext+".crdownload"),false);
+      assert.equal(matches(stem+"_3463d7ba."+(mode==="image"?"mp4":"jpg")),false);
+    }
+  }
+  for(const text of ["...","。","a/../b","a\\b","a:*","a?b","a\nb","a\u0000","a\u202eb","a|b","a…","a".repeat(161)]){
+    assert.throws(()=>flowDownloadName(text,"image",true));
+  }
+  const clipped="风".repeat(31)+"，…";
+  const matches=flowDownloadName(clipped,"image",true);
+  assert.ok(matches(clipped+"_3463d7ba.jpg"));
+  assert.equal(matches(clipped.slice(0,-1)+"_3463d7ba.jpg"),false);
+});
+
 test("Ignore old, partial and unrelated files. Import one new completed copy",async t=>{
   const {directory,output,file,watch}=fixture(t);
   fs.writeFileSync(file(),bytes);
